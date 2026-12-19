@@ -219,6 +219,31 @@ owner's to do; agents prepare and report.
     printed 1.2.2 and `lanes capabilities` listed contract 1's nine verbs. Its GitHub release,
     "bmad-lanes 1.2.2", has been marked Latest since 04:15 UTC.
 
+    Done for 1.2.3 on 2026-12-19, carrying one fix from a project's upgrade: a ticket id with a
+    letter, such as 2.6a, which BMAD's v6 migration keeps, made the gate fail every pull request.
+    Pull request #123 held the fix and the version; its squash merge, 8e7943e, at 13:03 UTC, is the
+    release commit. Step 7 changed nothing. The suite ran 167 tests, 165 passing, none failing, 2
+    todo; the typecheck passed, and so did CI's push run on main (run 50490732601) on its first
+    attempt. 1.2.3 was published at 13:05:48 UTC, with 55 files, as `latest`, and npm holds no
+    `gitHead` for it. It was published from a linked worktree, which may be why: publish from the
+    main checkout. Its files are the same as those of a build from its tag. `bmad-lanes--v1.2.3` and
+    `lanes--v1.2.3` are annotated tags on 8e7943e, made three hours later, at 15:59 UTC. Its GitHub
+    release, "bmad-lanes 1.2.3", was published at 16:01 UTC.
+
+    Done for 1.2.4 on 2026-12-19, the same day, carrying ADR 0008 (a pull request that only plans
+    carries no ticket) and a fix for uv 0.14 in a lane on macOS. Pull request #125 held them and the
+    version; its squash merge, 5683157, at 16:59 UTC, is the release commit. Step 7 changed nothing.
+    On 5683157 the suite ran 171 tests, 169 passing, none failing, 2 todo; the typecheck passed, and
+    so did CI's push run on main (run 50514308567). Before the publish, 5683157's `start` made a lane
+    on lanes-todo, and a Claude Code session under its policy ran `.lanes/lanes status` and a uv
+    download: both failed with `OSStatus -26276` when the new line was taken out of `env.sh`, and
+    both passed with it. npm's sign-in had lapsed (`npm whoami`: 401) and was renewed. 1.2.4 was
+    published at 17:09:12 UTC, with `gitHead` 5683157 and 55 files, as `latest`; its files are the
+    same as those of a build from 5683157. Installed the way the gate installs it, `bmad-lanes
+    --version` printed 1.2.4 and `lanes capabilities` listed contract 1's nine verbs.
+    `bmad-lanes--v1.2.4` and `lanes--v1.2.4` are annotated tags on 5683157. Its GitHub release,
+    "bmad-lanes 1.2.4", has been marked Latest since 17:09 UTC.
+
 ## After the first release
 
 11. Release v0.5.2 on the `v0` branch (ADR 0004). Its release commit is prepared on the local branch
