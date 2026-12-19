@@ -253,6 +253,9 @@ async function writeLaneCache(dir: string, worktree: string): Promise<string> {
     "# Claude Code gives its Bash commands alone (CLAUDE_ENV_FILE). No program outside the sandbox uses them.",
     `export npm_config_cache=${shellQuote(join(dir, "npm"))}`,
     `export UV_CACHE_DIR=${shellQuote(join(dir, "uv"))}`,
+    // Since 0.14, uv asks macOS to verify certificates, through a service the sandbox closes, so
+    // every download fails. Its bundled roots need no service. SSL_CERT_FILE still overrides them.
+    ...(process.platform === "darwin" ? ['export UV_TLS_CA_STORE="${UV_TLS_CA_STORE:-bundled}"'] : []),
   ];
   await writeFile(file, `${lines.join("\n")}\n`, { mode: 0o600 });
   return file;
