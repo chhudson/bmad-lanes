@@ -89,6 +89,33 @@ end-to-end tests in two lanes at once failed on it with `EADDRINUSE 127.0.0.1:92
 inside WSL2. Each lane draws on your Claude plan's usage, and lanes on one account share its usage
 windows.
 
+## Releasing several tickets at once
+
+Every lane starts from `origin/main` and lands there, and no setting changes that. A ticket counts as
+landed once it is on `main`, so one merged into an epic branch would still hold up every ticket that
+waits on it. To ship several tickets as one build, let them merge to `main` unreleased and make the
+release a pull request of its own:
+
+1. A lane's pull request leaves the version number and the changelog alone. Two lanes that each edit
+   them collide.
+2. To release, cut a short branch from `main`, raise the version, write the changelog for what has
+   merged since the last release, and open a pull request. It carries no ticket, so the gate asks
+   only that it contain `main`: hold other merges until it is in.
+3. Publish from that merge, by hand or from a tag. A preview is the same steps with a pre-release
+   version, such as `1.3.0-rc.1`.
+
+Before a project works this way, find out what a merge to `main` sets off. A deploy workflow, or a
+plugin marketplace that syncs from `main`, may ship the unreleased changes under the old version
+number. Make it run on a tag or a new version instead. Where you can't, let only one lane at a time
+take a ticket that changes what ships. If CI demands a new version from every pull request that
+touches shipped files, two open lanes claim the same next number, so move that check to the release
+pull request.
+
+The cost is that `main` holds work nobody has released yet, and an urgent fix ships with all of it.
+
+To see one ticket running before it merges, deploy its lane's branch to a preview environment, if
+your host has them. bmad-lanes takes no part in that.
+
 ## Several accounts
 
 A lane runs as the Claude account and the GitHub account of the shell that ran `start`.
