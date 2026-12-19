@@ -1,6 +1,6 @@
 # ADR 0008: a pull request that only plans carries no ticket
 
-- Status: proposed (2026-12-19)
+- Status: accepted (2026-12-19)
 - Amends: ADR 0002, "The gate trusts only the base" (which ticket a branch with no claim carries)
 - Evidence: two private projects on bmad-lanes, 2026-12-17 and 2026-12-19, so the facts this ADR
   rests on are repeated below
