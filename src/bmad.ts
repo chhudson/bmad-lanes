@@ -25,6 +25,12 @@ const TICKETS_PY = join("_bmad", "method", "scripts", "tickets.py");
 /** The statuses at which a ticket's work is on the branch it was read from. */
 export const LANDED_STATUSES: ReadonlySet<string> = new Set(["built", "done"]);
 
+/**
+ * Statuses that say a story is planned, held back or retired, not that work on it is under way
+ * (ADR 0008). None of them meets a prerequisite, so none lets a dependent start.
+ */
+export const PLANNING_STATUSES: ReadonlySet<string> = new Set(["draft", "ready-for-dev", "blocked", "dropped"]);
+
 export interface Row {
   ref: string;
   /** The ticket's id within its epic, when it has one: a number, or a string such as `2a`. */

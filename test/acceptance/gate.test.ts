@@ -151,6 +151,75 @@ test("gate: a story built without holding its claim fails", TIMEOUT, async (t) =
   assert.deepEqual(failing(gate.checks), ["claim-held"]);
 });
 
+test("gate: a pull request that only plans carries no ticket: stories dropped, sent back to draft, or blocked", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  // Retiring stories while reshaping an epic, on a project whose main requires the gate: the pull
+  // request failed claim-held, prerequisites-landed and status-built (2026-12-19, ADR 0008).
+  const plan = await w.machine("plan");
+  await plan.git("switch", "-q", "-c", "plan/reshape-cart");
+  await plan.mark(T.totals, "dropped");
+  await plan.mark(T.badge, "draft");
+  await plan.tickets("mark", INITIATIVE, T.rules, "blocked", "--blocked", "a decision on tax");
+  await plan.commitAll("Reshape the cart epic");
+  await plan.push();
+
+  const gate = expectOk(await w.gate("plan/reshape-cart"), "gate");
+  assert.equal(gate.ticket, null);
+  assert.deepEqual(gate.checks.map((c) => c.name), ["up-to-date"]);
+});
+
+test("gate: accepting a landed story, built to done, carries no ticket", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await w.lane("agent-a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  await a.build(T.totals, { "app/cart.ts": 'export const cartLabel = "Cart (totals)";\n' });
+  expectOk(await a.lanes("land"), "land");
+  await w.merge(BRANCH[T.totals]);
+
+  // An epic's retrospective accepts its stories. Its claim is the old lane's, on another branch
+  // (2026-12-17, ADR 0008).
+  const retro = await w.machine("retro");
+  await retro.git("switch", "-q", "-c", "retro/epic-cart");
+  await retro.mark(T.totals, "done");
+  await retro.commitAll("Accept 2.1");
+  await retro.push();
+  const gate = expectOk(await w.gate("retro/epic-cart"), "gate");
+  assert.equal(gate.ticket, null);
+  assert.deepEqual(failing(gate.checks), []);
+});
+
+test("gate: planning does not hide a build: a story marked done, in-review or built on a planning branch still needs its claim", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  for (const status of ["in-progress", "in-review", "built", "done"]) {
+    const rogue = await w.machine(`rogue-${status}`);
+    await rogue.git("switch", "-q", "-c", `plan/${status}`);
+    // 2.1 comes first in the plan, so the gate must look past it to find 2.2.
+    await rogue.mark(T.totals, "dropped");
+    await rogue.mark(T.badge, status);
+    await rogue.commitAll(`2.1 dropped, 2.2 ${status}`);
+    await rogue.push();
+    const gate = expectRefused(await w.gate(`plan/${status}`), "gate", "gate");
+    const landedStatus = status === "built" || status === "done";
+    assert.deepEqual(failing(gate.checks), landedStatus ? ["claim-held"] : ["claim-held", "status-built"], status);
+  }
+});
+
+test("gate: a lane's own branch carries its claim's ticket whatever its status says", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await w.lane("agent-a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  await a.write("app/cart.ts", 'export const cartLabel = "Cart (half done)";\n');
+  await a.tickets("mark", INITIATIVE, T.totals, "blocked", "--blocked", "the tax table is missing");
+  await a.commitAll("2.1: blocked");
+  await a.push();
+  const gate = expectRefused(await w.gate(BRANCH[T.totals]), "gate", "gate");
+  assert.deepEqual(failing(gate.checks), ["status-built"]);
+});
+
 test("gate: a story whose claim ran out fails", TIMEOUT, async (t) => {
   const w = await World.create();
   t.after(() => w.dispose());
