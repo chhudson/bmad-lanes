@@ -4,7 +4,7 @@
  */
 
 import { realpathSync } from "node:fs";
-import { containers, hasInitiative, LANDED_STATUSES, next, outputFolder, resolveInitiative, status as bmadStatus, treeAt, type Row } from "./bmad.ts";
+import { containers, hasInitiative, LANDED_STATUSES, next, outputFolder, PLANNING_STATUSES, resolveInitiative, status as bmadStatus, treeAt, type Row } from "./bmad.ts";
 import {
   claimRef,
   fetchOrigin,
@@ -481,9 +481,11 @@ export async function events(cwd: string): Promise<EventsOutput> {
 const ISOLATED = { isolated: true } as const;
 
 /**
- * The ticket a branch with no claim carries: one whose status it changes from the fork point.
- * BMAD's code comes from the base throughout. A plan that cannot be read fails the gate: the
- * error is not taken to mean "no ticket".
+ * The ticket a branch with no claim carries: one whose status it changes from the fork point to
+ * one that says work on it is under way or built. Planning is not carrying (ADR 0008): a story
+ * dropped, blocked or sent back to draft, or one that had already landed and is accepted as done.
+ * A status this version does not know counts as work. BMAD's code comes from the base throughout.
+ * A plan that cannot be read fails the gate: the error is not taken to mean "no ticket".
  */
 async function carriedTicket(lane: Lane, base: string, from: string, head: string): Promise<TicketRef | null> {
   const folder = await outputFolder(lane, base);
@@ -493,7 +495,10 @@ async function carriedTicket(lane: Lane, base: string, from: string, head: strin
       ? new Map((await bmadStatus(await treeAt(lane, from, base), initiative, ISOLATED)).tickets.map((t) => [t.ref, t.status]))
       : new Map<string, string>();
     for (const t of (await bmadStatus(await treeAt(lane, head, base), initiative, ISOLATED)).tickets) {
-      if (t.status && t.status !== was.get(t.ref)) return { initiative, ticket: t.ref };
+      const prior = was.get(t.ref) ?? "";
+      if (!t.status || t.status === prior || PLANNING_STATUSES.has(t.status)) continue;
+      if (LANDED_STATUSES.has(prior) && LANDED_STATUSES.has(t.status)) continue;
+      return { initiative, ticket: t.ref };
     }
   }
   return null;

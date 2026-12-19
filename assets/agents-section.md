@@ -80,4 +80,5 @@ starts by saying which ticket the lane holds.
   is not built, whose lane no longer holds the claim, or whose branch is behind main. Merge main
   into the branch, and land again, to fix the last. The owner may press GitHub's "Update branch"
   instead; the branch on origin is then ahead of the lane, so before landing again run
-  `git pull --no-rebase origin <branch>` in the lane.
+  `git pull --no-rebase origin <branch>` in the lane. A pull request that only plans needs no claim:
+  one that marks stories `draft`, `blocked` or `dropped`, or accepts landed ones as `done`.

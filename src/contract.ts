@@ -244,7 +244,12 @@ export interface EventsOutput extends Success<"events"> {
 }
 
 export interface GateOutput extends Success<"gate"> {
-  /** The ticket the branch carries, or null for a branch that carries none. */
+  /**
+   * The ticket the branch carries, or null for a branch that carries none: the ticket of the claim
+   * that names the branch, else one whose status the branch moves to in-progress, in-review, built
+   * or done. A branch that only plans (a story dropped, blocked or sent back to draft, or a landed
+   * one accepted as done) carries none (ADR 0008).
+   */
   ticket: TicketRef | null;
   checks: GateCheck[];
 }

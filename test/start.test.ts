@@ -161,6 +161,10 @@ function checkSession(x: Setup, argv: string[], want: { lane: string; vars: stri
   const exports = readFileSync(envFile, "utf8");
   assert.match(exports, new RegExp(`^export npm_config_cache=${join(laneCache, "npm").replaceAll(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, "m"));
   assert.match(exports, new RegExp(`^export UV_CACHE_DIR=${join(laneCache, "uv").replaceAll(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, "m"));
+  // uv 0.14 trusts macOS's certificate store by default, which the sandbox closes: every download
+  // failed with OSStatus -26276 (2026-12-19). A value of the person's own is kept.
+  const ca = /^export UV_TLS_CA_STORE=.*$/m.exec(exports)?.[0];
+  assert.equal(ca, process.platform === "darwin" ? 'export UV_TLS_CA_STORE="${UV_TLS_CA_STORE:-bundled}"' : undefined);
   for (const own of [x.npmCache, x.uvCache]) assert.ok(!exports.includes(own) && !argv.join(" ").includes(own), `the person's cache ${own} reaches the lane`);
   const settings = argv[argv.indexOf("--settings") + 1] ?? "";
   assert.deepEqual(JSON.parse(settings), expectedPolicy(x, worktree(x, want.lane), laneCache), "the lane policy, with the lane's own caches, the main checkout's git folder and the lane's own");

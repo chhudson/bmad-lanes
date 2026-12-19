@@ -391,6 +391,11 @@ the rest:
   since v24.5.0 and v22.21.0 (nodejs.org, `--use-env-proxy`). Without it, `fetch` to api.github.com
   failed `getaddrinfo ENOTFOUND`; with it, HTTP 200. The sandbox's `NO_PROXY` keeps localhost
   direct, so the tests still passed, and S1's build later landed its pull request through it.
+- Since 0.14.0 (2026-12-17), uv verifies certificates through macOS by default, as gh does, and fails
+  in the sandbox the same way (`OSStatus -26276`). On macOS `env.sh` therefore also exports
+  `UV_TLS_CA_STORE=bundled`, uv's own copy of Mozilla's roots, unless the variable is already set;
+  `SSL_CERT_FILE` overrides it (uv's documentation, "TLS certificates"). Measured 2026-12-19 with uv
+  0.14.0 and the Mac's trust service closed to it: `tickets.py` failed without the line and ran with it.
 - `excludedCommands` stays empty. gh fails TLS verification inside the macOS sandbox
   (`x509: OSStatus -26276`), as Claude Code's documentation says of Go tools, and the remedy it
   gives, `gh *` in `excludedCommands`, runs gh with the owner's full access. A lane needs no gh:
