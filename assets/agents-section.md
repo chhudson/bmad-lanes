@@ -24,7 +24,7 @@ usage and works under their GitHub account, so starting one is the person's deci
 2. `.lanes/lanes claim <ticket>` claims one, such as `1.2`, and switches the worktree to the
    ticket's branch, `<epic>/<id>-<slug>`. Build only a ticket you hold. If the claim is refused,
    pick another ticket: `held` means another lane has it, `not-ready` means its prerequisites
-   have not landed, and `needs-human` means a person must do part of it.
+   have not landed or its plan marks it `blocked`, and `needs-human` means a person must do part of it.
 3. Build it with `bmad-build-auto` on `ticket <ticket>`, or `bmad-build` with a person.
 4. Renew the claim with `.lanes/lanes heartbeat` at least every 10 minutes while you work. An
    agent's claim lapses after 30 minutes without one, and another lane may then take the ticket.
@@ -81,4 +81,6 @@ starts by saying which ticket the lane holds.
   into the branch, and land again, to fix the last. The owner may press GitHub's "Update branch"
   instead; the branch on origin is then ahead of the lane, so before landing again run
   `git pull --no-rebase origin <branch>` in the lane. A pull request that only plans needs no claim:
-  one that marks stories `draft`, `blocked` or `dropped`, or accepts landed ones as `done`.
+  one that marks stories `draft`, `ready-for-dev`, `blocked` or `dropped`, or accepts landed ones
+  as `done`. Setting a `blocked` story back to `ready-for-dev` that way is how a hold is lifted;
+  whether to lift it is the owner's decision.

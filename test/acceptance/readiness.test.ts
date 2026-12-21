@@ -96,6 +96,39 @@ test("readiness: a dependent is ready only once its prerequisite has landed (spi
   expectOk(await b.lanes("claim", T.rules), "claim");
 });
 
+test("readiness: a claim refused for a held ticket says so, and a planning pull request lifts the hold (#129)", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const o = w.owner;
+  // 2.1 waits on nothing, so its own plan is all that holds it; 1.2 also waits on 1.1.
+  await o.tickets("mark", INITIATIVE, T.totals, "blocked", "--blocked", "a decision on tax");
+  await o.mark(T.rules, "blocked");
+  await o.commitAll("Hold 2.1 and 1.2");
+  await o.git("push", "-q", "--no-verify", "origin", "main");
+  const lane = await w.lane("agent-a");
+
+  for (const human of [[], ["--human"]]) {
+    const held = expectRefused(await lane.lanes("claim", T.totals, ...human), "claim", "not-ready");
+    assert.match(held.message, /its plan marks it blocked \(a decision on tax\)/);
+    assert.match(held.message, /a pull request that sets its status back/);
+    assert.doesNotMatch(held.message, /prerequisites/);
+  }
+  const both = expectRefused(await lane.lanes("claim", T.rules), "claim", "not-ready");
+  assert.match(both.message, /its plan marks it blocked, and its prerequisites have not landed/);
+
+  // Lifting it is planning, which carries no ticket and needs no claim (ADR 0008).
+  const plan = await w.machine("plan");
+  await plan.git("switch", "-q", "-c", "plan/lift-the-hold");
+  await plan.mark(T.totals, "ready-for-dev");
+  await plan.commitAll("The tax decision is made: 2.1 can start");
+  await plan.push();
+  const gate = expectOk(await w.gate("plan/lift-the-hold"), "gate");
+  assert.equal(gate.ticket, null);
+  await w.merge("plan/lift-the-hold");
+  assert.ok(refsOf((await ready(lane)).ready).includes(T.totals), "the hold is lifted");
+  expectOk(await lane.lanes("claim", T.totals), "claim");
+});
+
 test("readiness: a ticket waiting to land stays claimed after its lane's lease would have run out", TIMEOUT, async (t) => {
   const w = await World.create();
   t.after(() => w.dispose());

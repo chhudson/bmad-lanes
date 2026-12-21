@@ -4,7 +4,7 @@
  */
 
 import { realpathSync } from "node:fs";
-import { containers, hasInitiative, LANDED_STATUSES, next, outputFolder, PLANNING_STATUSES, resolveInitiative, status as bmadStatus, treeAt, type Row } from "./bmad.ts";
+import { containers, hasInitiative, LANDED_STATUSES, next, outputFolder, PLANNING_STATUSES, resolveInitiative, status as bmadStatus, treeAt, whyBlocked, type Row } from "./bmad.ts";
 import {
   claimRef,
   fetchOrigin,
@@ -234,7 +234,8 @@ export async function claim(
     const renewing = cur !== undefined && v?.state === "held" && cur.lane === lane.id;
     if (isLive(v) && !renewing) throw new Refused("held", `${initiative} ${ticket} is held by ${v.lane}`, { holder: v });
     if (!isReady && !renewing) {
-      const why = plan.blocked.includes(row) ? "its prerequisites have not landed" : `its status there is "${row.status}"`;
+      const lift = row.held ? "; a pull request that sets its status back to draft or ready-for-dev lifts the hold, and needs no claim" : "";
+      const why = plan.blocked.includes(row) ? `${whyBlocked(row)}${lift}` : `its status there is "${row.status}"`;
       throw new Refused("not-ready", `BMAD does not list ${ticket} as ready to start on origin/main: ${why}`);
     }
     if (row.hitl && !opts.human) {
@@ -539,7 +540,7 @@ export async function gate(cwd: string, opts: { branch: string; base?: string | 
     checks.push({
       name: "prerequisites-landed",
       ok: !waits,
-      detail: !row ? `${ticket.ticket} is not in the plan on ${baseName}` : waits ? `it waits on its prerequisites on ${baseName}` : "all landed",
+      detail: !row ? `${ticket.ticket} is not in the plan on ${baseName}` : waits ? `on ${baseName}, ${whyBlocked(row)}` : "all landed",
     });
 
     const onHead = (await bmadStatus(await treeAt(lane, head, base), initiative, ISOLATED)).tickets.find((t) => t.ref === ticket.ticket);
