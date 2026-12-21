@@ -1,6 +1,6 @@
 ---
 description: Start a lane on a BMAD ticket, or a lane running the dev agent's unattended loop, in a new terminal. A person starts lanes, since each draws on their Claude usage and works under their GitHub account.
-argument-hint: "<lane> <ticket> [--auto | --human] [--terminal <kind>] [--dry-run], or <lane> --loop"
+argument-hint: "<lane> <ticket> [--auto | --human] [--terminal <kind>] [--model <name>] [--dry-run], or <lane> --loop"
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,8 @@ disable-model-invocation: true
    up here (`/lanes:setup`).
 3. Run `npx --yes bmad-lanes@<version> start $ARGUMENTS` here. Before it claims, it prints the
    Claude and GitHub accounts the lane will run as: show them to the user. Without `--terminal` it
-   uses `LANES_TERMINAL`, and with neither it prints the command for the user to run.
+   uses `LANES_TERMINAL`, and with neither it prints the command for the user to run. `--model`,
+   else `LANES_MODEL`, picks the lane's model; pass one only when the user names it.
 4. Report the result:
    - Exit 0: the lane's worktree, the claim (ticket, branch, port) and where the session opened.
      With `--terminal bg`, the id that `claude attach` takes. With no terminal, the command it

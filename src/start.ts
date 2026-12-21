@@ -67,6 +67,8 @@ export interface StartOptions {
   human: boolean;
   /** `--terminal`; else LANES_TERMINAL; else `none`. */
   terminal: string | undefined;
+  /** `--model`; else LANES_MODEL; else Claude Code picks, as in any session. */
+  model: string | undefined;
   initiative: string | undefined;
   dryRun: boolean;
   /** Prints one line of progress as it happens, so a person sees the accounts before the claim. */
@@ -86,6 +88,8 @@ export interface StartResult {
   ticket: string | null;
   loop: boolean;
   mode: "auto" | "human";
+  /** The model `claude` is started with, or null when nothing chose one. */
+  model: string | null;
   /** The bmad-lanes version origin/main pins, which every `lanes` call ran. */
   version: string | null;
   worktree: { path: string; made: boolean } | null;
@@ -341,8 +345,15 @@ function lanesFailed(verb: string, r: LanesReply): { code: number; message: stri
   return { code, message: `lanes ${verb}: ${message}` };
 }
 
-/** The terminal kind, and whether `--terminal` or LANES_TERMINAL chose it rather than the default. */
-function check(o: StartOptions): { kind: TerminalKind; chosen: boolean } {
+/**
+ * A model's alias or full name, as `claude --model` takes it: `opus`, `claude-opus-5-6[1m]`, or a
+ * cloud provider's id with colons and slashes. It starts with a letter or digit, so that neither
+ * `--model` nor LANES_MODEL can hand claude another flag.
+ */
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]*$/;
+
+/** The terminal kind, whether `--terminal` or LANES_TERMINAL chose it rather than the default, and the model. */
+function check(o: StartOptions): { kind: TerminalKind; chosen: boolean; model: string | null } {
   if (!NAME.test(o.lane)) throw new Failed("error", `"${o.lane}" cannot name a lane: use letters, digits, ".", "_" and "-", starting with a letter or digit`);
   if (o.loop && o.ticket !== null) throw new Failed("error", "usage: bmad-lanes start <lane> --loop takes no ticket: the loop takes tickets from lanes ready");
   if (o.loop && o.human) throw new Failed("error", "--loop runs unattended, so it takes no --human");
@@ -351,7 +362,11 @@ function check(o: StartOptions): { kind: TerminalKind; chosen: boolean } {
   const named = o.terminal ?? (process.env["LANES_TERMINAL"]?.trim() || undefined);
   const kind = named ?? "none";
   if (!isTerminalKind(kind)) throw new Failed("error", `unknown terminal "${kind}": expected one of ${TERMINALS.join(", ")}`);
-  return { kind, chosen: named !== undefined };
+  const model = o.model ?? (process.env["LANES_MODEL"]?.trim() || null);
+  if (model !== null && !MODEL.test(model)) {
+    throw new Failed("error", `"${model}" is not a model's name, such as opus (from ${o.model === undefined ? "LANES_MODEL" : "--model"})`);
+  }
+  return { kind, chosen: named !== undefined, model };
 }
 
 /**
@@ -370,6 +385,7 @@ export async function start(cwd: string, o: StartOptions): Promise<StartResult> 
     ticket: o.ticket,
     loop: o.loop,
     mode: o.human ? "human" : "auto",
+    model: null,
     version: null,
     worktree: null,
     accounts: null,
@@ -388,7 +404,8 @@ export async function start(cwd: string, o: StartOptions): Promise<StartResult> 
 }
 
 async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<StartResult> {
-  const { kind, chosen } = check(o);
+  const { kind, chosen, model } = check(o);
+  r.model = model;
   const what = o.loop ? "the dev agent's unattended loop" : `ticket ${o.ticket}`;
   o.say(`bmad-lanes start: lane ${o.lane}, ${what} (${r.mode})${o.dryRun ? "; dry run: nothing is made, claimed or opened" : ""}`);
 
@@ -420,6 +437,7 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
   const accounts = await readAccounts(git, r.notes);
   r.accounts = accounts;
   for (const line of accountLines(accounts)) o.say(line);
+  if (model !== null) o.say(`  model     ${model}`);
   if (!accounts.claude.signedIn) {
     const where = accounts.claude.configDir ? `CLAUDE_CONFIG_DIR=${accounts.claude.configDir}` : "the default Claude folder";
     throw new Failed("error", `Claude Code is not signed in for ${where}, so the lane's session could not build: sign in there with claude auth login, then start again. Nothing was claimed`);
@@ -506,6 +524,7 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
     "-n",
     name,
     ...(o.human ? [] : ["--permission-mode", "auto"]),
+    ...(model === null ? [] : ["--model", model]),
     "--settings",
     JSON.stringify(policy),
     prompt,
