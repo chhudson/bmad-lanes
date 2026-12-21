@@ -17,11 +17,12 @@ import { BRANCH, T } from "./support/fixture.ts";
 import { expectOk, explain } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
 import { check, run, type RunResult } from "./support/proc.ts";
-import { lanesFolder, lanesVerb, Stubs, type StubCall } from "./support/stubs.ts";
+import { lanesFolder, lanesVerb, Stubs, type HerdrSpace, type StubCall } from "./support/stubs.ts";
 import { Checkout, World } from "./support/world.ts";
 
 const TIMEOUT = { timeout: 240_000 };
 const START = join(REPO_ROOT, "src", "bmad-lanes.ts");
+const ASKED = join(REPO_ROOT, "test", "support", "start-asked.ts");
 
 /** The variables a Claude session sets in its environment, which must not reach a lane by inheritance. */
 const SESSION_VARS = { CLAUDECODE: "1", CLAUDE_CODE_MESSAGING_TOKEN: "leaked-token", CLAUDE_CODE_SESSION_ID: "caller", CLAUDE_PID: "4242", CLAUDE_EFFORT: "max" };
@@ -212,8 +213,13 @@ function sessions(x: Setup): StubCall[] {
   return x.s.calls("claude").filter((c) => c.argv[0] !== "auth");
 }
 
+/** What start asked Herdr to do. `herdr-app ls` only reads the window. */
+function herdrCalls(x: Setup): StubCall[] {
+  return x.s.calls("herdr-app").filter((c) => c.argv[0] !== "ls");
+}
+
 function opened(x: Setup): StubCall[] {
-  return [...x.s.calls("herdr-app"), ...x.s.calls("tmux"), ...x.s.calls("osascript"), ...sessions(x)];
+  return [...herdrCalls(x), ...x.s.calls("tmux"), ...x.s.calls("osascript"), ...sessions(x)];
 }
 
 /** The string literal of an AppleScript `do script` or `write text`, unescaped. */
@@ -282,7 +288,7 @@ test("start: claims in the shell at origin/main's pin, then opens the build in a
   });
 
   // One Herdr tab, in the lane, named after lane and ticket, running the build.
-  const herdr = x.s.calls("herdr-app");
+  const herdr = herdrCalls(x);
   assert.equal(herdr.length, 1);
   const call = herdr[0] as StubCall;
   const session = herdrSession(call);
@@ -389,7 +395,7 @@ test("start: a lane holding another ticket, held or landing, is refused before a
   await x.s.reset();
   const again = await start(x, ["a", T.totals, "--terminal", "herdr"]);
   assert.equal(again.code, 0, `the same ticket reopens the session on its claim: ${said(again)}`);
-  assert.equal(x.s.calls("herdr-app").length, 1);
+  assert.equal(herdrCalls(x).length, 1);
 
   await lane.build(T.totals, { "app/cart.ts": 'export const cartLabel = "Cart (totals)";\n' });
   expectOk(await lane.lanes("land"), "land");
@@ -407,7 +413,7 @@ test("start --human: a person's claim, bmad-build, and the person's own permissi
   const claim = lanesCalls(x).find((c) => lanesVerb(c) === "claim");
   assert.deepEqual(claim?.argv.slice(-3), ["claim", T.contract, "--human"]);
   assert.equal((r.json?.["claim"] as Record<string, unknown>)["human"], true);
-  checkSession(x, herdrSession(x.s.calls("herdr-app")[0] as StubCall), {
+  checkSession(x, herdrSession(herdrCalls(x)[0] as StubCall), {
     lane: "a",
     vars: [],
     name: "a · ticket 1.1",
@@ -556,7 +562,7 @@ test("start --loop: refused while the lane holds a claim; otherwise claims nothi
   assert.equal(r.code, 0, said(r));
   // Lane b is new, so it holds nothing and start asks lanes nothing: the loop claims each ticket itself.
   assert.deepEqual(lanesCalls(x).map(lanesVerb), []);
-  const port = checkSession(x, herdrSession(x.s.calls("herdr-app")[0] as StubCall), {
+  const port = checkSession(x, herdrSession(herdrCalls(x)[0] as StubCall), {
     lane: "b",
     vars: [],
     name: "b · loop",
@@ -564,7 +570,7 @@ test("start --loop: refused while the lane holds a claim; otherwise claims nothi
     prompt: "/bmad-agent-dev UNATTENDED",
   });
   assert.equal(port, portFor(laneIdFor(worktree(x, "b")), new Set()), "derived from the lane id, so it stays the same from ticket to ticket");
-  assert.equal(x.s.calls("herdr-app")[0]?.argv[3], "b · loop");
+  assert.equal(herdrCalls(x)[0]?.argv[3], "b · loop");
 });
 
 test("start: stops before the claim when the Claude folder is not signed in, and warns when GitHub is not", TIMEOUT, async (t) => {
@@ -608,7 +614,7 @@ test("start: the terminal comes from --terminal, else LANES_TERMINAL, else none;
   const x = await setup(t);
   const fromEnv = await start(x, ["a", T.totals], { LANES_TERMINAL: "herdr" });
   assert.equal(fromEnv.code, 0, said(fromEnv));
-  assert.equal(x.s.calls("herdr-app").length, 1);
+  assert.equal(herdrCalls(x).length, 1);
 
   for (const args of [
     ["a", T.totals, "--terminal", "kitty"],
@@ -677,7 +683,7 @@ test("start: the model comes from --model, else LANES_MODEL, else Claude Code's 
   const r = await start(x, ["a", T.totals, "--terminal", "herdr", "--model", "opus"]);
   assert.equal(r.code, 0, said(r));
   assert.match(r.stdout, /^\s*model\s+opus$/m, "said before the claim, as the accounts are");
-  checkSession(x, herdrSession(x.s.calls("herdr-app")[0] as StubCall), {
+  checkSession(x, herdrSession(herdrCalls(x)[0] as StubCall), {
     lane: "a",
     vars: [],
     name: "a · ticket 2.1",
@@ -685,6 +691,132 @@ test("start: the model comes from --model, else LANES_MODEL, else Claude Code's 
     model: "opus",
     prompt: `/bmad-build-auto ticket ${T.totals}`,
   });
+});
+
+/** Three spaces on this machine, `shop` shown, and one on another, which happens to have a t2 too. */
+function herdrSpaces(): HerdrSpace[] {
+  const space = (id: string, name: string, terminals: string[], more: Partial<HerdrSpace> = {}): HerdrSpace => ({
+    id,
+    name,
+    folder: `/work/${name}`,
+    machine: null,
+    active: false,
+    tabs: terminals.map((terminal, i) => ({ id: `${id}-tab${i}`, name: "", active: i === 0, settled: false, terminals: [{ terminal }] })),
+    ...more,
+  });
+  return [
+    space("sp-far", "far", ["t2"], { machine: "vps" }),
+    space("sp-shop", "shop", ["t1"], { active: true }),
+    space("sp-lanes", "lanes", ["t5", "t2"]),
+    space("sp-notes", "notes", ["t3"]),
+  ];
+}
+
+/** The space start named to Herdr for the tab it opened, or undefined when it named none. */
+function tabSpace(x: Setup): string | undefined {
+  const calls = herdrCalls(x);
+  assert.equal(calls.length, 1, JSON.stringify(calls.map((c) => c.argv)));
+  const argv = calls[0]?.argv ?? [];
+  assert.deepEqual(argv.slice(0, 2), ["do", "tab.new"]);
+  return argv.includes("--space") ? argv[argv.indexOf("--space") + 1] : undefined;
+}
+
+test("start: in Herdr, a lane opens in the space start ran in, not the one the window shows (ADR 0009)", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  x.s.behaviour.spaces = herdrSpaces();
+  await x.s.save();
+  const dry = async (id: string | undefined) => {
+    const r = await start(x, ["a", T.totals, "--terminal", "herdr", "--dry-run", "--json"], { HC_TERMINAL_ID: id });
+    assert.equal(r.code, 0, said(r));
+    return r.json?.["space"];
+  };
+  assert.deepEqual(await dry("t2"), { id: "sp-lanes", name: "lanes" }, "the space on this machine, not the other machine's t2");
+  assert.deepEqual(await dry("t99"), { id: "sp-shop", name: "shop" }, "a terminal in no space: the one the window shows");
+  assert.deepEqual(await dry(undefined), { id: "sp-shop", name: "shop" }, "not run in Herdr: the one the window shows");
+  assert.deepEqual(opened(x), []);
+
+  const r = await start(x, ["a", T.totals, "--terminal", "herdr"], { HC_TERMINAL_ID: "t2" });
+  assert.equal(r.code, 0, said(r));
+  assert.equal(tabSpace(x), "sp-lanes");
+  // Which space, and the others a lane could open in, before the claim.
+  const lines = r.stdout.split("\n");
+  const at = lines.findIndex((l) => /^\s*space\s+lanes, where this terminal is/.test(l));
+  assert.ok(at >= 0 && at < lines.findIndex((l) => /^\s*claim\s/.test(l)), r.stdout);
+  assert.match(lines[at] ?? "", /shop, notes/);
+  assert.doesNotMatch(lines[at] ?? "", /far/);
+  assert.match(r.stdout, /Herdr tab "a · ticket 2\.1" in the space lanes/);
+});
+
+test("start --space: by name or id; one it cannot use is refused before the claim (ADR 0009)", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  x.s.behaviour.spaces = [...herdrSpaces(), { ...(herdrSpaces()[3] as HerdrSpace), id: "sp-notes-2" }];
+  await x.s.save();
+  const args = (space: string, terminal = "herdr") => ["a", T.totals, "--terminal", terminal, "--space", space, "--json"];
+  for (const [space, want] of [["shop", "sp-shop"], ["SHOP", "sp-shop"], ["sp-notes-2", "sp-notes-2"]] as const) {
+    const r = await start(x, [...args(space), "--dry-run"], { HC_TERMINAL_ID: "t2" });
+    assert.equal((r.json?.["space"] as { id: string } | null)?.id, want, said(r));
+  }
+  for (const [bad, terminal, why] of [
+    ["shops", "herdr", /no space "shops".*shop, lanes, notes/],
+    ["notes", "herdr", /sp-notes, sp-notes-2/],
+    ["far", "herdr", /another machine/],
+    ["shop", "tmux", /--space.*herdr/],
+  ] as const) {
+    await x.s.reset();
+    const r = await start(x, args(bad, terminal), { HC_TERMINAL_ID: "t2" });
+    assert.equal(r.code, 1, `${bad}: ${said(r)}`);
+    assert.match(String(r.json?.["message"]), why);
+    assert.equal(lanesCalls(x).some((c) => lanesVerb(c) === "claim"), false, bad);
+    assert.deepEqual(opened(x), [], bad);
+  }
+  assert.equal(existsSync(worktree(x, "a")), false, "nothing was made");
+  await x.s.reset();
+  const r = await start(x, args("shop"), { HC_TERMINAL_ID: "t2" });
+  assert.equal(r.code, 0, said(r));
+  assert.equal(tabSpace(x), "sp-shop");
+});
+
+test("start: a person at a terminal confirms the Herdr space or picks another, before anything is made or claimed (ADR 0009)", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  x.s.behaviour.spaces = herdrSpaces();
+  await x.s.save();
+  const asked = async (answers: Array<string | null>, lane: string, ...args: string[]) => {
+    await x.s.reset();
+    const r = await run(process.execPath, [ASKED, JSON.stringify(answers), lane, ...args], { cwd: x.w.owner.dir, env: startEnv(x, { HC_TERMINAL_ID: "t2" }) });
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    return JSON.parse(r.stdout) as { asked: string[]; said: string[]; code: number; result: { space: { id: string } | null; claim: unknown; message?: string } };
+  };
+
+  // Closing the prompt stops there.
+  const closed = await asked([null], "a", T.totals);
+  assert.equal(closed.code, 1);
+  assert.match(closed.result.message ?? "", /nothing was made or claimed/i);
+  assert.equal(existsSync(worktree(x, "a")), false);
+  assert.deepEqual([lanesCalls(x), opened(x)], [[], []]);
+
+  // The list numbers this machine's spaces and marks the one Enter takes.
+  const dry = await asked([], "a", T.totals, "--dry-run");
+  assert.deepEqual(dry.asked, [], "a dry run asks nothing");
+  const enter = await asked([""], "a", T.totals);
+  assert.equal(enter.code, 0, JSON.stringify(enter));
+  assert.equal(enter.asked.length, 1);
+  assert.match(enter.asked[0] ?? "", /Enter for lanes/);
+  const list = enter.said.filter((l) => /^\s+\d\s/.test(l));
+  assert.deepEqual(list.map((l) => l.trim().split(/\s+/).slice(0, 2)), [["1", "shop"], ["2", "lanes"], ["3", "notes"]]);
+  assert.equal(tabSpace(x), "sp-lanes");
+
+  // A number picks another; what is not one of them is asked again.
+  const other = await asked(["9", "shop please", "3"], "b", T.contract);
+  assert.equal(other.code, 0, JSON.stringify(other));
+  assert.equal(other.asked.length, 3);
+  assert.equal(tabSpace(x), "sp-notes");
+
+  // Nothing to choose: --space chose, or there is one space.
+  assert.deepEqual((await asked([], "c", T.badge, "--space", "shop")).asked, []);
+  assert.equal(tabSpace(x), "sp-shop");
+  x.s.behaviour.spaces = herdrSpaces().slice(0, 2);
+  await x.s.save();
+  assert.deepEqual((await asked([], "d", T.badge, "--dry-run")).asked, []);
 });
 
 test("start: refuses a lane whose git pointers disagree with the main checkout's records, and a main .git with a commondir", TIMEOUT, async (t) => {
@@ -834,4 +966,5 @@ test("start: the installer's help lists start", async () => {
   assert.match(r.stdout, /^\s+start <lane> <ticket>/m);
   assert.match(r.stdout, /--loop/);
   assert.match(r.stdout, /--model <name>/);
+  assert.match(r.stdout, /--space <name>/);
 });
