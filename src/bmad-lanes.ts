@@ -37,8 +37,9 @@ usage: npx bmad-lanes <command> [options]
   lane <name> [--initiative <folder>]
                                   a new lane: a worktree of this clone in
                                   .lanes/worktrees/<name>, at a fresh origin/main
-  start <lane> <ticket> [--auto | --human] [--terminal <kind>] [--initiative <folder>] [--dry-run]
-  start <lane> --loop [--terminal <kind>] [--dry-run]
+  start <lane> <ticket> [--auto | --human] [--terminal <kind>] [--model <name>]
+                        [--initiative <folder>] [--dry-run]
+  start <lane> --loop [--terminal <kind>] [--model <name>] [--dry-run]
                                   start a lane: make its worktree if need be, claim the
                                   ticket here, then open Claude Code on it under the lane
                                   policy (--loop: the dev agent's unattended loop, which
@@ -50,6 +51,8 @@ usage: npx bmad-lanes <command> [options]
 
   --terminal  where start opens the session: herdr, tmux, iterm, terminal, bg or none
               (default: LANES_TERMINAL, else none, which prints the command)
+  --model     the model start opens Claude Code on, such as opus
+              (default: LANES_MODEL, else Claude Code's own default)
   --human     start: a person builds with bmad-build; --auto (the default) runs bmad-build-auto
   --archive   where remove-v0 puts the beads archive (outside the repository)
   --force     replace owned files that were edited by hand or not written by bmad-lanes
@@ -105,6 +108,7 @@ async function main(argv: string[]): Promise<number> {
       human: { type: "boolean" },
       loop: { type: "boolean" },
       terminal: { type: "string" },
+      model: { type: "string" },
       archive: { type: "string" },
       version: { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -186,6 +190,7 @@ async function main(argv: string[]): Promise<number> {
           loop: values.loop ?? false,
           human: values.human ?? false,
           terminal: values.terminal,
+          model: values.model,
           initiative: values.initiative,
           dryRun: values["dry-run"] ?? false,
           say: (line) => {

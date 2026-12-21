@@ -754,3 +754,7 @@ it informs is built, and a result that contradicts a decision above goes back to
    snapshots from objects it checks against their ids; and a lane's power to replace objects in
    the clone's shared store is recorded as not bounded, with an object store per lane, or a clone
    per lane, left to a later ADR.
+10. From #130, 2026-12-21: `--model <name>`, else the environment variable `LANES_MODEL`, reaches
+   the session as `claude --model`, so a person can run lanes on another model than their default.
+   The value has to look like a model's name, so that neither can hand `claude` another flag.
+   Whether BMAD's subagents follow it is not measured (#113).

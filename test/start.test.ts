@@ -146,7 +146,7 @@ function herdrSession(c: StubCall): string[] {
 }
 
 /** Checks the session's argv against what ADR 0007 says, and returns the port it carries. */
-function checkSession(x: Setup, argv: string[], want: { lane: string; vars: string[]; name: string; mode: "auto" | "human"; prompt: string; bg?: boolean }): number {
+function checkSession(x: Setup, argv: string[], want: { lane: string; vars: string[]; name: string; mode: "auto" | "human"; model?: string; prompt: string; bg?: boolean }): number {
   const port = /^LANES_PORT=(\d+)$/.exec(argv.find((a) => a.startsWith("LANES_PORT=")) ?? "")?.[1];
   assert.ok(port, `no LANES_PORT in ${JSON.stringify(argv)}`);
   // The lane's own npm and uv caches, which no program outside the sandbox uses: npx keeps runnable
@@ -178,6 +178,7 @@ function checkSession(x: Setup, argv: string[], want: { lane: string; vars: stri
     "-n",
     want.name,
     ...(want.mode === "auto" ? ["--permission-mode", "auto"] : []),
+    ...(want.model ? ["--model", want.model] : []),
     "--settings",
     settings,
     want.prompt,
@@ -628,6 +629,64 @@ test("start: the terminal comes from --terminal, else LANES_TERMINAL, else none;
   assert.match(String(kitty.json?.["message"]), /herdr, tmux, iterm, terminal, bg, none/);
 });
 
+test("start: the model comes from --model, else LANES_MODEL, else Claude Code's own default (#130)", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  const sessionOf = (r: Started) => r.json?.["session"] as { argv: string[]; line: string };
+  const dry = async (args: string[], env: Env = {}) => {
+    const r = await start(x, [...args, "--dry-run", "--json"], env);
+    assert.equal(r.code, 0, `${args.join(" ")}: ${said(r)}`);
+    return r;
+  };
+  const modelIn = (argv: string[]) => (argv.includes("--model") ? argv[argv.indexOf("--model") + 1] : undefined);
+
+  // --dry-run shows it, for a build, a person's build and the loop; --model wins over LANES_MODEL.
+  for (const [args, env, want] of [
+    [["a", T.totals, "--model", "opus"], {}, "opus"],
+    [["a", T.totals, "--model", "sonnet"], { LANES_MODEL: "opus" }, "sonnet"],
+    [["a", T.totals, "--human"], { LANES_MODEL: "opus" }, "opus"],
+    [["a", "--loop"], { LANES_MODEL: " opus " }, "opus"],
+    [["a", T.totals], {}, undefined],
+    [["a", T.totals], { LANES_MODEL: " " }, undefined],
+  ] as const) {
+    const r = await dry([...args], env);
+    assert.equal(modelIn(sessionOf(r).argv), want, `${args.join(" ")} ${JSON.stringify(env)}`);
+    assert.equal(r.json?.["model"], want ?? null);
+  }
+
+  // A full name can hold characters a shell reads: the printed command keeps it whole.
+  const full = "claude-opus-5-6[1m]";
+  const words = await shellWords(x, sessionOf(await dry(["a", T.totals, "--model", full])).line);
+  assert.equal(modelIn(words), full);
+
+  // What is not a model's name is refused before the claim: it would reach claude as another flag.
+  for (const [args, env] of [
+    [["--model="], {}],
+    [["--model=--dangerously-skip-permissions"], {}],
+    [["--model", "opus sonnet"], {}],
+    [[], { LANES_MODEL: "--dangerously-skip-permissions" }],
+  ] as const) {
+    await x.s.reset();
+    const bad = await start(x, ["a", T.totals, ...args, "--json"], env);
+    assert.equal(bad.code, 1, `${args.join(" ")} ${JSON.stringify(env)}: ${said(bad)}`);
+    assert.match(String(bad.json?.["message"]), /model/);
+    assert.deepEqual([lanesCalls(x), opened(x)], [[], []], args.join(" "));
+  }
+
+  // And in a session start opens itself, where nobody could add the flag by hand.
+  await x.s.reset();
+  const r = await start(x, ["a", T.totals, "--terminal", "herdr", "--model", "opus"]);
+  assert.equal(r.code, 0, said(r));
+  assert.match(r.stdout, /^\s*model\s+opus$/m, "said before the claim, as the accounts are");
+  checkSession(x, herdrSession(x.s.calls("herdr-app")[0] as StubCall), {
+    lane: "a",
+    vars: [],
+    name: "a · ticket 2.1",
+    mode: "auto",
+    model: "opus",
+    prompt: `/bmad-build-auto ticket ${T.totals}`,
+  });
+});
+
 test("start: refuses a lane whose git pointers disagree with the main checkout's records, and a main .git with a commondir", TIMEOUT, async (t) => {
   // Before 1.1.0 nothing kept a lane's agent from rewriting these, and git outside the sandbox
   // follows them to a config of the lane's choosing (security review of fea5a7c).
@@ -774,4 +833,5 @@ test("start: the installer's help lists start", async () => {
   const r = await run(process.execPath, [START, "--help"], { cwd: REPO_ROOT });
   assert.match(r.stdout, /^\s+start <lane> <ticket>/m);
   assert.match(r.stdout, /--loop/);
+  assert.match(r.stdout, /--model <name>/);
 });
