@@ -202,7 +202,10 @@ export interface ReadyOutput extends Success<"ready"> {
   ready: Ticket[];
   /** Tickets BMAD lists as ready to start that a live claim takes out of `ready`. */
   claimed: Array<Ticket & { claim: Claim }>;
-  /** BMAD's `blocked` on `origin/main`, each with what it waits on. */
+  /**
+   * BMAD's `blocked` on `origin/main`, each with what it waits on. One that its own plan holds
+   * (`status: blocked`) may wait on nothing; `claim`'s refusal says why.
+   */
   blocked: BlockedTicket[];
 }
 

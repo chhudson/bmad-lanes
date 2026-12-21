@@ -24,6 +24,7 @@ Looking for the BMAD 6 and beads template? It is v0.x, on the
 - [The Claude Code plugin](#the-claude-code-plugin)
 - [Starting a lane](#starting-a-lane)
 - [Several accounts](#several-accounts)
+- [Holding a ticket back](#holding-a-ticket-back)
 - [Releasing several tickets at once](#releasing-several-tickets-at-once)
 - [Commands](#commands)
 - [Limits and trust](#limits-and-trust)
@@ -245,6 +246,19 @@ git can follow the repository instead of the terminal: a `url.insteadOf` rewrite
 helper for that account, and an `includeIf "hasconfig:remote.*.url:..."` for its commit email.
 `/lanes:accounts` walks through the setup and shows each change before it makes it, and
 `start --dry-run` prints the accounts a lane would use.
+
+## Holding a ticket back
+
+To keep lanes off a ticket while something outside the plan is undecided, mark it `blocked` in the
+plan, with the reason, and land that on `main`:
+
+```bash
+uv run _bmad/method/scripts/tickets.py mark <initiative> 2.1 blocked --blocked "a decision on tax"
+```
+
+`claim` then refuses it, with `--human` too, and gives the reason. To lift the hold, run the same
+command with `ready-for-dev` and no `--blocked`, and land that. Both are planning, so each goes in a
+pull request of its own that needs no claim, and the ticket gate asks only that it contain `main`.
 
 ## Releasing several tickets at once
 
