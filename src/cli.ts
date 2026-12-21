@@ -2,12 +2,42 @@
 /**
  * `lanes <verb> [args]`: one JSON object on stdout, and an exit code from the contract's table
  * (src/contract.ts). Errors never escape as stack traces: each becomes a Failure or a Refusal.
+ * `lanes --help` alone prints text: it is this provider's help for a person, not part of the
+ * contract, and no verb is named `--help`.
  */
 
 import { parseArgs } from "node:util";
-import { EXIT, VERBS, type ExitCode, type Failure, type Output, type Refusal, type Verb } from "./contract.ts";
+import { CONTRACT_VERSION, EXIT, VERBS, type ExitCode, type Failure, type Output, type Refusal, type Verb } from "./contract.ts";
 import { Failed, Refused } from "./errors.ts";
+import { VERSION } from "./package-info.ts";
 import * as verbs from "./verbs.ts";
+
+const HELP = `lanes, from bmad-lanes ${VERSION}: claims, readiness and landing for a BMAD 7 lane (contract ${CONTRACT_VERSION})
+
+usage: lanes <verb> [options]
+
+  ready     [--initiative <folder>]
+                     the tickets ready to start on origin/main that no lane holds, and what
+                     the others wait on
+  claim     <ticket> [--ttl <seconds>] [--human] [--initiative <folder>]
+                     claim a ticket, such as 1.2, for this lane and switch to its branch
+                     (--human: a person claims it, not an agent)
+  heartbeat [--ttl <seconds>]
+                     renew this lane's claim when renewal is due, and print the lane's port
+  release            give this lane's ticket up
+  land               push the lane's branch, and open its pull request or mark it ready
+  status             every claim, and the lane that holds it
+  events             the history of every claim
+  gate      --branch <name> [--base <name>]
+                     the ticket gate on a branch, as CI runs it on a pull request
+  capabilities       the contract version and the verbs this provider supports
+
+claim, heartbeat, release and land act for the lane whose worktree they run in. Every verb
+prints one JSON object. Exit codes: 0 done, 1 error, 2 verb not supported, 3 refused (the
+reason is in "reason"), 4 the shared remote could not be reached, and nothing changed.
+
+The Lanes section of the project's AGENTS.md says how a lane claims, builds and lands a ticket.
+`;
 
 const OPTIONS = {
   ttl: { type: "string" },
@@ -69,8 +99,17 @@ async function main(argv: string[]): Promise<ExitCode> {
   const say = (out: Output): void => {
     process.stdout.write(`${JSON.stringify(out)}\n`);
   };
+  if (argv.length === 1 && (given === "--help" || given === "-h")) {
+    process.stdout.write(HELP);
+    return EXIT.ok;
+  }
   if (!(VERBS as readonly string[]).includes(given)) {
-    const out: Failure = { ok: false, verb: given, reason: "unsupported", message: `lanes does not know the verb "${given}"` };
+    const out: Failure = {
+      ok: false,
+      verb: given,
+      reason: "unsupported",
+      message: `lanes does not know the verb "${given}": lanes --help lists the verbs it knows`,
+    };
     say(out);
     return EXIT.unsupported;
   }

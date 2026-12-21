@@ -286,7 +286,7 @@ your host has them. bmad-lanes takes no part in that.
 | `remove-v0` | take bmad-beads-template v0 out of a project ([UPGRADING.md](UPGRADING.md)) |
 
 `.lanes/lanes <verb>` is the coordination command, which `install` writes into the project and pins
-to its version.
+to its version; from 1.3.0, `.lanes/lanes --help` lists its verbs.
 
 | Verb | What it does |
 |---|---|
