@@ -1,28 +1,128 @@
 # bmad-lanes
 
-Coordination for a few people and coding agents building from one
-[BMAD Method 7](https://github.com/bmad-code-org/BMAD-METHOD) plan at the same time. Each lane is
-a git worktree. A lane claims a ticket with a compare-and-swap ref on the shared remote, reads
-readiness from BMAD's own `tickets.py` on `origin/main`, and lands through a pull request.
+bmad-lanes runs several coding agents, and the people working beside them, on one
+[BMAD Method 7](https://github.com/bmad-code-org/BMAD-METHOD) plan at the same time. Each works in a
+lane: a git worktree of your clone that builds one ticket at a time. bmad-lanes decides which lane
+may build which ticket, holds a ticket back until the work it depends on has merged, and sends each
+lane's work to `main` through a pull request that you review and merge. It is made for 2 to 4 lanes
+on one repository.
 
-A Claude Code plugin, `lanes`, adds `/lanes:` skills and keeps a lane's claim renewed while
-Claude works: `/plugin marketplace add chhudson/bmad-lanes`, then
-`/plugin install lanes@bmad-lanes` at user scope. A lane is its own checkout, so a project-scope
-install, which lives in the main checkout's `.claude/settings.json`, reaches a lane only once that
-file is committed and on the lane's branch. The plugin's hooks do nothing outside a bmad-lanes
-project.
+It ships as the npm package [`bmad-lanes`](https://www.npmjs.com/package/bmad-lanes) and a Claude
+Code plugin, `lanes`. Version 1.0.0 came out on 2026-12-15, and the
+[releases](https://github.com/chhudson/bmad-lanes/releases) say what changed in each version since.
+The design is [ADR 0001](docs/adr/0001-bmad-lanes-v1-architecture.md), and what is left to do is in
+the [issues](https://github.com/chhudson/bmad-lanes/issues).
 
-**Status: released** as the npm package `bmad-lanes`; 1.0.0 came out on 2026-12-15. In a BMAD 7
-project's checkout, `npx bmad-lanes install` writes the files it owns, and `npx bmad-lanes --help`
-lists the other commands. The [releases](https://github.com/chhudson/bmad-lanes/releases) say what
-changed in each version. The design is [ADR 0001](docs/adr/0001-bmad-lanes-v1-architecture.md), and
-what is left to do is in the [issues](https://github.com/chhudson/bmad-lanes/issues).
+Looking for the BMAD 6 and beads template? It is v0.x, on the
+[`v0` branch](https://github.com/chhudson/bmad-lanes/tree/v0), and its releases are unchanged.
+[UPGRADING.md](UPGRADING.md) takes a v0.5 project to v1.
+
+- [How it works](#how-it-works)
+- [What it looks like](#what-it-looks-like)
+- [What you need](#what-you-need)
+- [Setting up a project](#setting-up-a-project)
+- [The Claude Code plugin](#the-claude-code-plugin)
+- [Starting a lane](#starting-a-lane)
+- [Several accounts](#several-accounts)
+- [Releasing several tickets at once](#releasing-several-tickets-at-once)
+- [Commands](#commands)
+- [Limits and trust](#limits-and-trust)
+- [Documentation](#documentation)
+- [Working on bmad-lanes](#working-on-bmad-lanes)
+
+## How it works
+
+BMAD 7 keeps the plan in your repository as a tree of tickets (initiatives, epics and stories), and
+each story records its status and the tickets it comes after. A ticket goes through a lane in five
+steps. `lanes` in them is `.lanes/lanes`, the command `install` writes into your project.
+
+1. `lanes ready` lists the tickets a lane may start. It runs BMAD's own `tickets.py next` on a
+   freshly fetched `origin/main` and leaves out the tickets other lanes hold, so a ticket becomes
+   ready only once every ticket it comes after has merged. Read in a lane's own worktree, BMAD would
+   count a prerequisite as met as soon as it was built there, before anyone had reviewed it.
+2. `lanes claim 1.2` claims ticket 1.2 and switches the lane to the ticket's branch, such as
+   `epic-pricing/2-pricing-rules`. A claim is a ref, `refs/claims/<initiative>/<ticket>`, pushed to
+   your shared remote with `git push --force-with-lease`, so when several lanes ask for one ticket at
+   once the remote accepts exactly one of them. On github.com, 70 races among four lanes started
+   within 5 ms of each other each had exactly one winner
+   ([ADR 0001](docs/adr/0001-bmad-lanes-v1-architecture.md)).
+3. The lane builds the ticket with BMAD's `bmad-build-auto` (an agent) or `bmad-build` (a person),
+   and `lanes heartbeat` renews the claim while it works. An agent's claim lapses 30 minutes after
+   its last renewal, a person's after 8 hours. The next lane to claim a lapsed ticket takes it over,
+   so an agent that crashed holds nothing up and nobody has to clear its claim by hand.
+4. Once the story is built, `lanes land` pushes the branch and opens its pull request, or marks a
+   draft one ready for review. While that pull request is open, the claim does not lapse.
+5. The ticket gate, a CI check that bmad-lanes installs, fails the pull request while a
+   prerequisite has not merged, the story is not built, the lane no longer holds the claim, or the
+   branch is behind `main`. Your project's own tests run beside it. You review and merge: the rule
+   bmad-lanes writes into `AGENTS.md` is that agents open pull requests and never approve or merge
+   them.
+
+You seldom type these yourself. `install` adds rules to BMAD's `_bmad/custom/rules.toml` so that
+BMAD's build skills claim, renew and land on their own, and `npx bmad-lanes start` claims a ticket
+and opens Claude Code in its lane. Every `lanes` call prints one JSON object and exits with a fixed
+code, so an agent or a script can act on what it says.
+
+## What it looks like
+
+Two lanes, `alpha` and `beta`, in the sample plan the test suite builds, where story 1.2 comes after
+1.1. `lanes` prints each object on one line; the first one is formatted here.
+
+```console
+alpha$ .lanes/lanes claim 1.1
+{
+  "ok": true,
+  "verb": "claim",
+  "claim": {
+    "initiative": "initiative-shop",
+    "ticket": "1.1",
+    "lane": "you@laptop/alpha",
+    "state": "held",
+    "generation": 1,
+    "expires": "2026-12-21T03:06:03.829Z",
+    "branch": "epic-pricing/1-pricing-contract",
+    "human": false
+  },
+  "lane": { "id": "you@laptop/alpha", "port": 30019 },
+  "takeover": null
+}
+```
+
+A lane's id is `<user>@<host>/<worktree name>`, and its port, here 30019, is derived from the id. In
+the other lane, 1.1 is taken and 1.2 is still waiting on it, so both claims are refused with exit
+code 3 (`holder` trimmed):
+
+```console
+beta$ .lanes/lanes claim 1.1
+{"ok":false,"verb":"claim","reason":"held","message":"initiative-shop 1.1 is held by you@laptop/alpha","holder":{…}}
+beta$ .lanes/lanes claim 1.2
+{"ok":false,"verb":"claim","reason":"not-ready","message":"BMAD does not list 1.2 as ready to start on origin/main: its prerequisites have not landed"}
+```
+
+## What you need
+
+- git, Node 22.18 or later, and [uv](https://docs.astral.sh/uv/), which runs BMAD's `tickets.py`.
+- A BMAD 7 project that is installed (`npx bmad-method install`) and set up (say "bmad setup" in
+  your coding agent), with `main` on the shared remote already.
+- GitHub. Claims, readiness, status and events use plain git and work against any single shared
+  remote, but opening pull requests and protecting `main` are built for GitHub only
+  (`LANES_HOST=none` turns those calls off). Making the gate a required check takes a public
+  repository, or a private one on GitHub Pro, Team or Enterprise Cloud.
+- Claude Code, for `npx bmad-lanes start` and the `lanes` plugin. Another coding agent can work a
+  lane by running `.lanes/lanes` itself, as the Lanes section that `install` adds to `AGENTS.md`
+  tells it to.
+
+`start` runs on macOS and Linux, and on Windows inside WSL2.
 
 ## Setting up a project
 
-bmad-lanes needs git, Node 22.18 or later, uv, and a BMAD 7 project that is installed
-(`npx bmad-method install`) and set up (say "bmad setup" in your coding agent), with `main` on the
-shared remote already.
+Push `main` to the shared remote first, then, in the project's main checkout:
+
+```bash
+git switch -c chore/bmad-lanes
+npx bmad-lanes install --dry-run   # lists every file it would write, and writes nothing
+npx bmad-lanes install
+```
 
 1. On a branch, run `npx bmad-lanes install`, commit what it lists, and land it through a pull
    request. The pre-push guard it puts in the clone refuses pushes to `main`, so push `main` before
@@ -32,11 +132,16 @@ shared remote already.
    `install` warns while no workflow but the gate runs on pull requests. Add one that runs the tests
    on `pull_request`, which is what `protect` can require before a merge, and on `push` to main,
    which catches anything that reaches main another way. Hold it to the bar this repository's own
-   CI meets: triggers `pull_request` and `push` only, never `pull_request_target`;
-   `permissions: { contents: read }`; actions pinned to a commit SHA, with the version in a comment;
-   no `${{ }}` inside `run:`; `persist-credentials: false` on the checkout; a job name that stays
-   put, since it is the check's name. It can be a ticket in the plan: a lane builds it test-first,
-   and you review it like any other work.
+   CI meets:
+   - triggers `pull_request` and `push` only, never `pull_request_target`;
+   - `permissions: { contents: read }`;
+   - actions pinned to a commit SHA, with the version in a comment;
+   - no `${{ }}` inside `run:`;
+   - `persist-credentials: false` on the checkout;
+   - a job name that stays put, since it is the check's name.
+
+   It can be a ticket in the plan: a lane builds it test-first, and you review it like any other
+   work.
 3. Once the gate's workflow is on `main`, `npx bmad-lanes@<version> protect --require-check <check>`
    makes the gate and your tests' check required; `install`'s last note gives the command with the
    version filled in, and `protect` warns when it would require the gate alone. GitHub allows that
@@ -52,9 +157,37 @@ shared remote already.
    and landed like the install: `.lanes/lanes`, the gate's workflow and the plugin's hooks all run
    the version the project pins.
 
-Looking for the BMAD 6 and beads template? It is v0.x, on the
-[`v0` branch](https://github.com/chhudson/bmad-lanes/tree/v0), and its releases are
-unchanged. [UPGRADING.md](UPGRADING.md) takes a v0.5 project to v1.
+`<version>` in these commands is the bmad-lanes version the project pins, which `install` prints
+and `.lanes/installed.json` records.
+[SECURITY.md](SECURITY.md#what-bmad-lanes-writes-and-runs-in-a-project) lists every file `install`
+writes and what each one runs.
+
+## The Claude Code plugin
+
+The plugin, `lanes`, adds `/lanes:` skills and keeps a lane's claim renewed while Claude works:
+`/plugin marketplace add chhudson/bmad-lanes`, then `/plugin install lanes@bmad-lanes` at user
+scope (from a shell: `claude plugin install lanes@bmad-lanes --scope user`). A lane is its own
+checkout, so a project-scope install, which lives in the main checkout's `.claude/settings.json`,
+reaches a lane only once that file is committed and on the lane's branch. The plugin's hooks do
+nothing outside a bmad-lanes project, and a lane without the plugin still works and is still
+guarded; the plugin saves steps.
+
+| Skill | What it does |
+|---|---|
+| `/lanes:setup` | runs `install`, or `update`, after showing you its dry run |
+| `/lanes:start` | starts a lane in a new terminal (below) |
+| `/lanes:new-lane` | makes a lane's worktree |
+| `/lanes:ready` | lists the tickets ready to start, and which lanes hold the rest |
+| `/lanes:status` | shows every claim: which lane holds which ticket, and what waits to land |
+| `/lanes:claim` | claims a ticket for this lane |
+| `/lanes:land` | pushes the lane's branch and puts its pull request up for review |
+| `/lanes:release` | gives up this lane's claim, so another lane can take the ticket |
+| `/lanes:accounts` | sets up several Claude and GitHub accounts side by side (below) |
+
+`/lanes:setup`, `/lanes:start` and `/lanes:release` run only when you type them. At session start
+the plugin tells Claude which ticket the lane holds, and while Claude works it renews the claim in
+the background, at most once every 10 minutes. The skills pre-approve no command, so your permission
+settings decide what Claude may run. [plugin/README.md](plugin/README.md) has the rest.
 
 ## Starting a lane
 
@@ -66,19 +199,30 @@ in the lane on `/bmad-build-auto ticket <ticket>`. A refused claim stops it ther
 opened. `--human` claims as a person and runs `/bmad-build`; `start <lane> --loop` runs the dev
 agent's unattended loop, which claims each ticket itself; `--dry-run` prints what it would do.
 
+```bash
+npx bmad-lanes@<version> start alpha 1.1 --terminal tmux --dry-run
+```
+
 `--terminal`, else the environment variable `LANES_TERMINAL`, says where the session opens:
-`herdr` (a Herdr tab), `tmux` (a window in the current tmux session, or in a detached session
-`lanes`), `iterm` (an iTerm2 tab), `terminal` (a Terminal window), `bg` (`claude --bg`, which
-`claude attach` opens), or `none`, the default, which prints the command for you to run, and,
-when nothing chose `none`, how to have `start` open the session. The first time `iterm` or
-`terminal` runs, macOS asks whether the app your shell runs in, such as Herdr Core, may control
-iTerm or Terminal, and `start` waits for your answer. While that app's switch for it is off in
-System Settings › Privacy & Security › Automation, `start` stops at once and says so. The
-session gets the lane's port in `LANES_PORT` and runs under the lane policy, Claude Code's sandbox
-with the settings [SECURITY.md](SECURITY.md#what-bounds-a-lane) lists.
-There a command that needs a host other than GitHub, npm or PyPI fails: add the host to
-`sandbox.network.allowedDomains` in your own Claude user settings, since a project's
-`.claude/settings.json` cannot widen the policy.
+
+| Value | Where the session opens |
+|---|---|
+| `herdr` | a Herdr tab |
+| `tmux` | a window in the current tmux session, or in a detached session `lanes` |
+| `iterm` | an iTerm2 tab |
+| `terminal` | a Terminal window |
+| `bg` | `claude --bg`, which `claude attach` opens |
+| `none` | nowhere: `start` prints the command for you to run. This is the default, and when nothing chose it, `start` also says how to have it open the session |
+
+The first time `iterm` or `terminal` runs, macOS asks whether the app your shell runs in, such as
+Herdr Core, may control iTerm or Terminal, and `start` waits for your answer. While that app's
+switch for it is off in System Settings › Privacy & Security › Automation, `start` stops at once and
+says so.
+
+The session gets the lane's port in `LANES_PORT` and runs under the lane policy, Claude Code's
+sandbox with the settings [SECURITY.md](SECURITY.md#what-bounds-a-lane) lists. There a command that
+needs a host other than GitHub, npm or PyPI fails: add the host to `sandbox.network.allowedDomains`
+in your own Claude user settings, since a project's `.claude/settings.json` cannot widen the policy.
 
 A lane has one port. A tool that also opens a second, fixed port still clashes when two lanes run it
 at once, so move that port or turn it off in a lane. The Cloudflare Vite plugin is one: it opens a
@@ -86,9 +230,21 @@ debugging inspector on port 9229 by default, under `vite preview` as well as `vi
 end-to-end tests in two lanes at once failed on it with `EADDRINUSE 127.0.0.1:9229`. Its
 `inspectorPort` option moves the inspector or disables it.
 
-`start` needs the project on bmad-lanes 1.1.0 or later. It runs on macOS and Linux, and on Windows
-inside WSL2. Each lane draws on your Claude plan's usage, and lanes on one account share its usage
-windows.
+`start` needs the project on bmad-lanes 1.1.0 or later. Each lane draws on your Claude plan's usage,
+and lanes on one account share its usage windows.
+
+## Several accounts
+
+A lane runs as the Claude account and the GitHub account of the shell that ran `start`.
+`CLAUDE_CONFIG_DIR` picks Claude Code's configuration folder and `GH_CONFIG_DIR` gh's, so each
+account gets folders of its own: sign each Claude folder in once, with the browser already signed
+in to that account, and install the `lanes` plugin in each. A `use-<account>` command in your shell
+that exports both variables for the current terminal then makes a `start` typed after it run its
+lane under that account. For an organization whose repositories belong to another GitHub account,
+git can follow the repository instead of the terminal: a `url.insteadOf` rewrite with a credential
+helper for that account, and an `includeIf "hasconfig:remote.*.url:..."` for its commit email.
+`/lanes:accounts` walks through the setup and shows each change before it makes it, and
+`start --dry-run` prints the accounts a lane would use.
 
 ## Releasing several tickets at once
 
@@ -117,18 +273,103 @@ The cost is that `main` holds work nobody has released yet, and an urgent fix sh
 To see one ticket running before it merges, deploy its lane's branch to a preview environment, if
 your host has them. bmad-lanes takes no part in that.
 
-## Several accounts
+## Commands
 
-A lane runs as the Claude account and the GitHub account of the shell that ran `start`.
-`CLAUDE_CONFIG_DIR` picks Claude Code's configuration folder and `GH_CONFIG_DIR` gh's, so each
-account gets folders of its own: sign each Claude folder in once, with the browser already signed
-in to that account, and install the `lanes` plugin in each. A `use-<account>` command in your shell
-that exports both variables for the current terminal then makes a `start` typed after it run its
-lane under that account. For an organization whose repositories belong to another GitHub account,
-git can follow the repository instead of the terminal: a `url.insteadOf` rewrite with a credential
-helper for that account, and an `includeIf "hasconfig:remote.*.url:..."` for its commit email.
-`/lanes:accounts` walks through the setup and shows each change before it makes it, and
-`start --dry-run` prints the accounts a lane would use.
+`npx bmad-lanes <command>` sets a project up and starts lanes; `--help` lists every option.
+
+| Command | What it does |
+|---|---|
+| `install`, `update` | write, or bring up to date, the files bmad-lanes owns in the project; `--dry-run` shows the changes and writes nothing |
+| `protect` | on GitHub, require pull requests and the ticket gate on `main`, and the checks you name with `--require-check` |
+| `lane <name>` | make a lane: a worktree in `.lanes/worktrees/<name>`, at a fresh `origin/main` |
+| `start <lane> <ticket>` | make the lane if need be, claim the ticket, and open Claude Code on it |
+| `remove-v0` | take bmad-beads-template v0 out of a project ([UPGRADING.md](UPGRADING.md)) |
+
+`.lanes/lanes <verb>` is the coordination command, which `install` writes into the project and pins
+to its version.
+
+| Verb | What it does |
+|---|---|
+| `ready` | lists the tickets ready to start on `origin/main` that no lane holds, and what the others wait on |
+| `claim <ticket>` | claims a ticket for this lane and switches to its branch; `--human` claims as a person |
+| `heartbeat` | renews this lane's claim when renewal is due, and prints the lane's port |
+| `release` | gives the lane's ticket up |
+| `land` | pushes the branch, and opens its pull request or marks it ready for review |
+| `status` | lists every claim and the lane that holds it |
+| `events` | prints the history of every claim |
+| `gate` | runs the ticket gate on a branch, as CI does on a pull request |
+| `capabilities` | names the contract version and the verbs this provider supports |
+
+Its exit codes: 0 done; 1 an error; 2 a verb this provider does not support; 3 refused, with the
+reason in `reason` (`held`, `not-ready`, `needs-human`, `lost`, `no-claim`, `gate` or `behind`); 4
+the shared remote could not be reached, in which case nothing changed.
+[src/contract.ts](src/contract.ts) is the specification.
+
+## Limits and trust
+
+- Lanes always start from `origin/main` and land on `main`. A project that gathers stories on an
+  epic branch before merging them cannot use lanes that way
+  ([#122](https://github.com/chhudson/bmad-lanes/issues/122)); the section above shows how to ship
+  several tickets as one build instead.
+- Claims coordinate lanes that cooperate. They do not authenticate anyone: a claim is a ref that
+  anyone with push access to the repository can write, delete or forge. Everyone who can push is
+  trusted, and your review and merge is the control.
+- A lane uses your GitHub credentials to claim and to land, and with them can do what your account
+  can, such as merge a pull request. The rule that agents never merge is what stops that. Only a
+  separate GitHub identity for agents would bound it; ADR 0001 defers one, to be revisited before
+  `--loop` runs unattended overnight or a second person joins a project.
+- The ticket gate catches mistakes and stale lanes. It does not stop the author of a pull request,
+  whose branch can change the workflow that runs the gate.
+- Claim expiry trusts each machine's clock, so lanes on several machines rely on their clocks
+  agreeing.
+- The sandbox of a lane that `start` opened bounds the commands Claude runs. Claude's own file
+  tools, hooks and MCP servers run outside it, and its commands can still read most of your files.
+
+[SECURITY.md](SECURITY.md) has the full account: what bmad-lanes writes and runs in a project, what
+bounds a lane and what does not, how it sends the GitHub token, and how to report a vulnerability.
+
+## Documentation
+
+| Where | What |
+|---|---|
+| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0008 record what changed as it was built and field-tested |
+| [SECURITY.md](SECURITY.md) | what bmad-lanes writes and runs, what bounds a lane, the GitHub token, and reporting a vulnerability |
+| [UPGRADING.md](UPGRADING.md) | releases that ask for more than `update`, and the move from bmad-beads-template v0.5 |
+| [plugin/README.md](plugin/README.md) | the Claude Code plugin |
+| [src/contract.ts](src/contract.ts) | the specification of `lanes <verb>`: its arguments, JSON and exit codes |
+| [test/README.md](test/README.md) | the acceptance suite, which is also the conformance suite for the contract |
+| [docs/release-checklist.md](docs/release-checklist.md) | how a release is made, and a record of each one |
+| [AGENTS.md](AGENTS.md) | the protocol for agents working in this repository |
+
+## Working on bmad-lanes
+
+```bash
+git clone https://github.com/chhudson/bmad-lanes.git
+cd bmad-lanes
+npm ci
+npm test            # the first run installs BMAD 7.2.1, which needs the network
+npm run typecheck
+```
+
+The tests need git, uv and Node 22.18 or later. They build their projects in temporary folders,
+with a bare repository as the shared remote, and none of them reaches GitHub. Node runs the
+TypeScript in `src/` directly, so `node src/cli.ts <verb>` (the `lanes` command) and
+`node src/bmad-lanes.ts <command>` try a change in a BMAD 7 project's git checkout without a build;
+`npm run build` compiles `dist/` for the package.
+
+| Folder | What it holds |
+|---|---|
+| `src/` | both commands. `lanes` is `cli.ts` and `verbs.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts` and `start.ts` |
+| `assets/` | what `install` writes into a project: the gate's workflow, `.lanes/lanes`, the pre-push guard and the marked sections |
+| `plugin/` | the Claude Code plugin: skills, and hooks in TypeScript |
+| `test/` | the acceptance suite and the tests of each part |
+| `docs/adr/` | the decisions |
+| `docs/references/` | vendored standards, such as the style checklist prose here is reviewed against |
+
+A change reaches `main` through a pull request whose `test` check passes. The acceptance suite is
+v1's definition of done, so weakening a test to make it pass is a design change, and
+`src/contract.ts` changes only together with the suite. A change that contradicts an ADR needs a new ADR.
+[AGENTS.md](AGENTS.md) has the rest.
 
 ## Licence
 
