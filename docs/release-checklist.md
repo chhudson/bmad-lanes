@@ -84,9 +84,12 @@ owner's to do; agents prepare and report.
     project saw a file of v1's. `npm version` makes a `v<version>` tag, so set the version by hand
     (step 9) or run it with `--no-git-tag-version`. Before `npm publish`, check that `npm whoami`
     names you: with a lapsed sign-in, npm answers the upload with 404 Not Found rather than asking
-    you to sign in (seen at 1.0.3), and `npm login` renews it. `claude plugin tag plugin` adds the
-    plugin's own tag, `lanes--v<version>`, after checking that the manifest and the marketplace
-    entry agree. Once npm serves the version, publish its GitHub release on the tag, marked Latest:
+    you to sign in (seen at 1.0.3), and `npm login` renews it. `npm publish` then asks for a sign-in
+    in the browser, and waits for it only in a terminal that can: from an agent's shell it prints the
+    link, fails with `EOTP` and uploads nothing (seen at 1.3.0), so the owner runs the publish.
+    `claude plugin tag plugin` adds the plugin's own tag, `lanes--v<version>`, after checking that
+    the manifest and the marketplace entry agree. Once npm serves the version, publish its GitHub
+    release on the tag, marked Latest:
     `gh release create bmad-lanes--v<version> --verify-tag --title "bmad-lanes <version>"
     --notes-file <notes> --latest`. Without `--verify-tag`, a tag missing from GitHub is made from
     the default branch's newest commit, which need not be the release commit.
@@ -243,6 +246,22 @@ owner's to do; agents prepare and report.
     --version` printed 1.2.4 and `lanes capabilities` listed contract 1's nine verbs.
     `bmad-lanes--v1.2.4` and `lanes--v1.2.4` are annotated tags on 5683157. Its GitHub release,
     "bmad-lanes 1.2.4", has been marked Latest since 17:09 UTC.
+
+    Done for 1.3.0 on 2026-12-21 (UTC), carrying `lanes --help`, the package's links back to this
+    repository (`repository`, `homepage` and `bugs`), and a README for someone new to bmad-lanes.
+    Pull request #127 held them and the version; its squash merge, 08af59f, at 02:57 UTC, is the
+    release commit, and its tree is that of the head CI tested. Step 7 changed nothing. On that tree
+    the suite ran 175 tests, 173 passing, none failing, 2 todo; the typecheck passed, and so did
+    CI's push run on main (run 50717752743) on its first attempt. `bmad-lanes--v1.3.0` and
+    `lanes--v1.3.0` are annotated tags on 08af59f, made at 03:01 UTC. `npm publish` run from an
+    agent's shell failed with `EOTP`: npm printed the link for its browser sign-in and exited,
+    having uploaded nothing. The owner ran it and signed in. 1.3.0 was published at 03:15:26 UTC,
+    with `gitHead` 08af59f and 55 files, as `latest`; its shasum is that of a build from 08af59f.
+    Installed the way the gate installs it, `bmad-lanes --version` printed 1.3.0, `lanes
+    capabilities` listed contract 1's nine verbs, and `lanes --help` printed its usage and exited 0.
+    Its GitHub release, "bmad-lanes 1.3.0", has been marked Latest since 03:16 UTC. The same day,
+    the repository's description became the package's, and its v0 topics `beads` and
+    `template-repository` were removed.
 
 ## After the first release
 
