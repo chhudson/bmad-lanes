@@ -46,6 +46,26 @@ export interface Row {
    * the same epic (`2`, `"2a"`), a ref into another epic, or an epic's folder.
    */
   waitingOn: Array<string | number>;
+  /** Its own plan holds it: `status: blocked`, or `blocked_at` is set. */
+  held: boolean;
+  /** The plan's `blocked_reason`, or "". */
+  heldFor: string;
+  /** The question BMAD wants settled before the ticket starts, or "". */
+  unknown: string;
+}
+
+/**
+ * Why BMAD lists a ticket under `blocked`, in words: its own plan holds it, its prerequisites have
+ * not landed, or both; failing those, a question is open. `waiting_on` alone cannot say: a ticket
+ * held by its plan has none (#129).
+ */
+export function whyBlocked(r: Row): string {
+  const why = [
+    ...(r.held ? [`its plan marks it blocked${r.heldFor ? ` (${r.heldFor})` : ""}`] : []),
+    ...(r.waitingOn.length > 0 ? ["its prerequisites have not landed"] : []),
+  ];
+  if (why.length > 0) return why.join(", and ");
+  return r.unknown ? `a question is open in its plan (${r.unknown})` : "BMAD lists it as blocked";
 }
 
 export interface Next {
@@ -97,7 +117,14 @@ function row(x: unknown, path: string): Row {
     plan_checkpoint: flag(o["plan_checkpoint"], `${path}.plan_checkpoint`),
     done_checkpoint: flag(o["done_checkpoint"], `${path}.done_checkpoint`),
     waitingOn: waiting(o["waiting_on"], `${path}.waiting_on`),
+    held: o["status"] === "blocked" || Boolean(o["blocked_at"]),
+    heldFor: optional(o["blocked_reason"], `${path}.blocked_reason`),
+    unknown: optional(o["unknown"], `${path}.unknown`),
   };
+}
+
+function optional(x: unknown, path: string): string {
+  return x === undefined || x === null ? "" : text(x, path);
 }
 
 function waiting(x: unknown, path: string): Array<string | number> {

@@ -4,9 +4,9 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { AGENTS, COMMAND, GITATTRIBUTES, GITIGNORE, GUARD, MANIFEST, RULES, WORKFLOW } from "../src/install.ts";
 import { VERSION } from "../src/package-info.ts";
@@ -93,6 +93,38 @@ test("install: writes the workflow, the lanes command and an AGENTS.md section, 
   const manifest = JSON.parse(await o.read(MANIFEST)) as { version: string; owned: Record<string, string> };
   assert.equal(manifest.version, VERSION);
   assert.deepEqual(Object.keys(manifest.owned).sort(), [AGENTS, COMMAND, GITATTRIBUTES, GITIGNORE, RULES, WORKFLOW].sort());
+});
+
+test("install: .lanes/lanes finds the published lanes from inside bmad-lanes' own repository, and leaves npx alone elsewhere", TIMEOUT, async (t) => {
+  // npx counts the project it runs in as installed: with bmad-lanes' own name and the pinned version
+  // it fetches nothing and says "lanes: command not found" (npm 11.21, libnpmexec's missingFromTree).
+  const { o } = await fresh(t);
+  assert.equal((await bmadLanes(o, "install")).code, 0);
+  const bin = join(o.dir, "stub-bin");
+  await mkdir(join(o.dir, "sub"), { recursive: true });
+  await mkdir(bin);
+  await writeFile(join(bin, "npx"), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}:${process.env["PATH"] ?? ""}` };
+  const args = async (cwd: string, command: string) => {
+    const r = await run(command, ["ready", "--initiative", "two words"], { cwd, env });
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    return r.stdout.trimEnd().split("\n");
+  };
+  const tail = [`--package=bmad-lanes@${VERSION}`, "--", "lanes", "ready", "--initiative", "two words"];
+
+  // Any other project: its own .npmrc, which may name a private registry, still applies.
+  assert.deepEqual(await args(o.dir, COMMAND), ["--yes", ...tail]);
+  for (const other of [{ name: "shop", devDependencies: { "bmad-lanes": VERSION } }, { name: "bmad-lanes-docs" }]) {
+    await o.write("package.json", JSON.stringify(other, null, 2));
+    assert.deepEqual(await args(o.dir, COMMAND), ["--yes", ...tail], other.name);
+  }
+
+  await o.write("package.json", JSON.stringify({ name: "bmad-lanes", version: VERSION }, null, 2));
+  for (const [cwd, command] of [[o.dir, COMMAND], [join(o.dir, "sub"), join("..", COMMAND)]] as const) {
+    const got = await args(cwd, command);
+    assert.deepEqual([got[0], got[1], ...got.slice(3)], ["--yes", "--prefix", ...tail], command);
+    assert.equal(realpathSync(resolve(cwd, got[2] ?? "")), realpathSync(join(o.dir, ".lanes")), "a folder with no package.json or .npmrc in it");
+  }
 });
 
 test("install: a second run changes nothing", TIMEOUT, async (t) => {

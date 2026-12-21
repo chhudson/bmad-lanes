@@ -220,6 +220,26 @@ test("gate: a lane's own branch carries its claim's ticket whatever its status s
   assert.deepEqual(failing(gate.checks), ["status-built"]);
 });
 
+test("gate: a story its plan on main holds fails, and the check says it is held, not that it waits (#129)", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await w.lane("agent-a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  await a.build(T.totals, { "app/cart.ts": 'export const cartLabel = "Cart (totals)";\n' });
+  await a.push();
+  // Held on main while the lane was building it.
+  const o = w.owner;
+  await o.tickets("mark", INITIATIVE, T.totals, "blocked", "--blocked", "a decision on tax");
+  await o.commitAll("Hold 2.1");
+  await o.git("push", "-q", "--no-verify", "origin", "main");
+
+  const gate = expectRefused(await w.gate(BRANCH[T.totals]), "gate", "gate");
+  assert.ok(failing(gate.checks).includes("prerequisites-landed"), JSON.stringify(gate.checks));
+  const detail = gate.checks?.find((c) => c.name === "prerequisites-landed")?.detail ?? "";
+  assert.match(detail, /its plan marks it blocked \(a decision on tax\)/);
+  assert.doesNotMatch(detail, /prerequisites/);
+});
+
 test("gate: a story whose claim ran out fails", TIMEOUT, async (t) => {
   const w = await World.create();
   t.after(() => w.dispose());

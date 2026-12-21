@@ -10,7 +10,8 @@ worktree. Add `--human` only when the user says a person will do part of the wor
   Report the ticket, the branch and `lane.port`, the port this lane's servers should use. Build
   it only if the user asked: `bmad-build-auto` on `ticket <ref>`, or `bmad-build` with a person.
 - Exit 3: refused, and `reason` says why. `held`: another lane has it (`holder.lane`).
-  `not-ready`: its prerequisites have not landed. `needs-human`: a person must claim it, with
+  `not-ready`: its prerequisites have not landed, or its plan marks it `blocked`; `message` says
+  which. `needs-human`: a person must claim it, with
   `--human`. Suggest `/lanes:ready` for another ticket.
 - Exit 4: the shared remote cannot be reached, and nothing was claimed.
 - Exit 1: report `message`. Uncommitted changes, for one, stop a claim: commit or stash them.
