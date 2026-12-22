@@ -11,7 +11,23 @@ carried over here except the licence, the security policy, `docs/references/` an
 ## How the work is ordered
 
 Issue #87 held the plan for v1. It closed on 2026-12-18, when the first real v0.5 project had moved
-to 1.x with `UPGRADING.md`. What is left to do is in the open issues.
+to 1.x with `UPGRADING.md`.
+
+Since 2026-12-22 this repository is a BMAD 7 project too, and is built in its own lanes:
+
+1. GitHub issues are the inbox: reports, questions and ideas. An issue is not yet work to do.
+2. The owner picks an issue to build. A design question gets its ADR first, in `docs/adr/` under the
+   next number.
+3. Sofia (`bmad-agent-po`) turns the picked issue into tickets in `_bmad-output/`, each naming the
+   issue it came from. The plan lands on main through a pull request of its own.
+4. Lanes build the tickets (see "Lanes", below). A ticket's status is in the plan and nowhere else.
+5. The pull request that finishes an issue's work closes it (`Closes #<n>`).
+
+A fix too small to plan can go from its issue straight to a pull request, with no ticket and no
+lane. The owner says which.
+
+The repository is public, and so is everything in `_bmad-output/`. Name no client, private project
+or person in a plan; describe what was seen without saying where.
 
 #87's acceptance scenario is a test suite (`test/`, with the contract it checks in
 `src/contract.ts`). That suite is v1's definition of done, and the conformance suite every add-on
@@ -31,7 +47,9 @@ record of every release, are in `docs/release-checklist.md`.
 
 ## Rules
 
-- Commit locally. Pushing, opening pull requests and merging are the owner's decisions.
+- Commit locally. Pushing, opening pull requests and merging are the owner's decisions. Starting a
+  lane is the owner's yes to one push: `.lanes/lanes land` pushes that lane's branch and opens its
+  pull request. Merging stays the owner's.
 - `main` is protected: a change reaches it through a pull request whose `test` check
   (`.github/workflows/test.yml`) passes, with linear history.
 - Agents never approve, merge or arm auto-merge a pull request (ADR 0001, "Landing and review").
@@ -39,6 +57,9 @@ record of every release, are in `docs/release-checklist.md`.
   `docs/references/<tool>/*llms-full.txt`. For a library not vendored yet, use the Context7 docs
   server. Never paste code out of a web search result.
 - BMAD's `tickets.py` is BMAD's code. Call it, never copy or port it.
+- `.claude/skills/` and `_bmad/`, except `_bmad/custom/`, are BMAD's files, and `.lanes/`, the gate's
+  workflow and the marked sections are bmad-lanes' own output. Never edit either here: a change to
+  what bmad-lanes installs goes in `assets/` and arrives with the next release's `update`.
 - Prose is reviewed against `docs/references/style/anti-ai-slop/README.md`.
 - Out-of-scope work you find goes in your summary for the owner. Don't widen the change.
 
