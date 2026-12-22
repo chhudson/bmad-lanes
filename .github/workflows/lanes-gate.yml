@@ -1,0 +1,59 @@
+# The ticket gate (bmad-lanes, ADR 0001 and 0002): a required check on every pull request into
+# main. It fails a pull request whose ticket's prerequisites have not landed, whose ticket is not
+# built, whose lane no longer holds the claim, or whose branch does not contain main.
+#
+# Written by `npx bmad-lanes install`; `install` and `update` rewrite this file, so change it
+# there. The job's name, "ticket gate", is the name branch protection requires.
+#
+# Security: it runs on `pull_request`, never `pull_request_target`, with a read-only token, and
+# uses no secrets. The checkout is the pull request's, so everything in it is its author's:
+# bmad-lanes is installed outside it, where an `.npmrc` planted there cannot choose the registry,
+# and the gate's uv ignores any `uv.toml` or `pyproject.toml` there. Branch names reach the script
+# only through environment variables, never by `${{ }}` inside `run:`, because a branch name is
+# chosen by whoever pushes it. Actions are pinned to commit SHAs; a bmad-lanes release updates
+# them. The gate runs BMAD's code from the base branch, never from the pull request (ADR 0002).
+# Branches from forks are not supported: the gate reads the branch and the claims from this
+# repository. A pull request can still edit this file, and its copy is the one that runs, so the
+# owner's review stays the control (SECURITY.md).
+name: lanes
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lanes-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: ticket gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The gate fetches main, the branch and refs/claims/* from origin itself, with the checkout's
+      # read-only token. Full history, because the gate compares the branch with main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # No Actions cache: it would be keyed on Python lock files this repository does not have.
+          enable-cache: false
+      - name: Install bmad-lanes outside the checkout
+        working-directory: ${{ runner.temp }}
+        env:
+          LANES_VERSION: 1.4.0
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/bmad-lanes" "bmad-lanes@${LANES_VERSION}"
+      - name: Run the ticket gate
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: '"$RUNNER_TEMP/bmad-lanes/node_modules/.bin/lanes" gate --branch "$HEAD_REF" --base "$BASE_REF"'
