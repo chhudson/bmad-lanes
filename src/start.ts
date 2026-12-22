@@ -27,7 +27,7 @@ import { VERSION } from "./package-info.ts";
 import { lanePolicy } from "./lane-policy.ts";
 import { firstLine, run } from "./proc.ts";
 import { byHand, isTerminalKind, openTerminal, shellLine, shellQuote, TERMINALS, type Opened, type Session, type TerminalKind } from "./terminals.ts";
-import { NAME, newLane } from "./worktree.ts";
+import { NAME, newLane, notOnMain } from "./worktree.ts";
 
 const TICKET = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -152,7 +152,7 @@ async function lanesAt(version: string, worktree: string, args: string[]): Promi
 /** The version origin/main pins, read as data from its `.lanes/installed.json`. */
 async function pinnedOnMain(git: Git): Promise<string> {
   const r = await git.run(["show", `refs/remotes/origin/main:${MANIFEST}`]);
-  if (r.code !== 0) throw new Failed("error", `bmad-lanes is not on origin/main yet: land the files \`bmad-lanes install\` wrote, then start lanes`);
+  if (r.code !== 0) throw new Failed("error", notOnMain(git.cwd));
   let version: unknown;
   try {
     version = (JSON.parse(r.stdout) as { version?: unknown }).version;

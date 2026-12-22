@@ -29,6 +29,11 @@ export interface LaneSetup {
   notes: string[];
 }
 
+/** Said by `start` and `lane`. It names the project: a person who types it in the wrong one sees which. */
+export function notOnMain(root: string): string {
+  return `bmad-lanes is not on origin/main yet in ${root}: land the files \`bmad-lanes install\` wrote there first. For a lane in another project, run this in that project's main checkout`;
+}
+
 /** The main checkout of the clone `cwd` belongs to: the first entry of `git worktree list`. */
 export async function mainCheckout(cwd: string): Promise<string> {
   const r = await new Git(cwd).run(["worktree", "list", "--porcelain"]);
@@ -50,7 +55,7 @@ export async function newLane(cwd: string, name: string, opts: { initiative?: st
   if (fetched.code !== 0) throw new Failed("unreachable", `cannot fetch main from origin: ${fetched.stderr.trim()}`);
   const main = await git.out(["rev-parse", "refs/remotes/origin/main"]);
   if (!(await git.test(["cat-file", "-e", `${main}:${COMMAND}`]))) {
-    throw new Failed("error", `bmad-lanes is not on origin/main yet: land the files \`bmad-lanes install\` wrote, then make lanes`);
+    throw new Failed("error", notOnMain(root));
   }
 
   await git.out(["worktree", "add", "--quiet", "--detach", path, main]);
