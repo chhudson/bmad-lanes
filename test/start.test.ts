@@ -819,6 +819,34 @@ test("start: a person at a terminal confirms the Herdr space or picks another, b
   assert.deepEqual((await asked([], "d", T.badge, "--dry-run")).asked, []);
 });
 
+test("start --initiative: the build is told where its ticket is, since BMAD refuses a bare ref that could name several", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  // A standalone story in BMAD's backlog, landed on main. The world's active initiative is the shop.
+  await x.w.owner.write("_bmad-output/backlog/story-sell-gift-cards.md", '---\nid: 1\ntype: story\ntitle: "Sell gift cards"\nrefined: true\n---\n# Sell gift cards\n');
+  await x.w.owner.commitAll("Plan gift cards");
+  await x.w.owner.git("push", "-q", "--no-verify", "origin", "main");
+
+  for (const [lane, mode, skill] of [["a", [], "bmad-build-auto"], ["b", ["--human"], "bmad-build"]] as const) {
+    const dry = await start(x, [lane, "1", "--initiative", "backlog", ...mode, "--dry-run", "--json"]);
+    assert.equal(dry.code, 0, said(dry));
+    const argv = (dry.json?.["session"] as { argv: string[] }).argv;
+    assert.equal(argv.at(-1), `/${skill} ticket 1 (tickets.py find backlog 1)`);
+  }
+
+  // What it is told finds the ticket from inside the lane; the ref alone does not.
+  const r = await start(x, ["a", "1", "--initiative", "backlog", "--terminal", "herdr"]);
+  assert.equal(r.code, 0, said(r));
+  const prompt = herdrSession(herdrCalls(x)[0] as StubCall).at(-1) ?? "";
+  const lane = new Checkout(x.w, "a", worktree(x, "a"));
+  const args = (/\(tickets\.py (.+)\)$/.exec(prompt)?.[1] ?? "").split(" ");
+  assert.equal((await lane.tickets(...args))["title"], "Sell gift cards", prompt);
+  await assert.rejects(lane.tickets("find", "1"), /is a bare number/);
+
+  // With no --initiative, the ref is enough.
+  const plain = await start(x, ["c", T.badge, "--dry-run", "--json"]);
+  assert.equal((plain.json?.["session"] as { argv: string[] }).argv.at(-1), `/bmad-build-auto ticket ${T.badge}`);
+});
+
 test("start: refuses a lane whose git pointers disagree with the main checkout's records, and a main .git with a commondir", TIMEOUT, async (t) => {
   // Before 1.1.0 nothing kept a lane's agent from rewriting these, and git outside the sandbox
   // follows them to a config of the lane's choosing (security review of fea5a7c).

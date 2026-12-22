@@ -199,7 +199,9 @@ bmad-lanes version origin/main pins, prints the Claude and GitHub accounts the l
 makes the lane's worktree if it is missing, claims the ticket in your shell, and opens Claude Code
 in the lane on `/bmad-build-auto ticket <ticket>`. A refused claim stops it there, with nothing
 opened. `--human` claims as a person and runs `/bmad-build`; `start <lane> --loop` runs the dev
-agent's unattended loop, which claims each ticket itself; `--dry-run` prints what it would do.
+agent's unattended loop, which claims each ticket itself; `--dry-run` prints what it would do. A
+ticket outside BMAD's active initiative, such as a standalone story in its `backlog/`, needs
+`--initiative <folder>`: `start alpha 1 --initiative backlog`.
 
 ```bash
 npx bmad-lanes@<version> start alpha 1.1 --terminal tmux --dry-run
