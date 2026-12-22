@@ -263,6 +263,22 @@ owner's to do; agents prepare and report.
     the repository's description became the package's, and its v0 topics `beads` and
     `template-repository` were removed.
 
+    Done for 1.4.0 on 2026-12-22 (UTC), carrying `start --model` and `LANES_MODEL`, the choice of Herdr
+    space (ADR 0009), and the fixes for held tickets and for `.lanes/lanes` in this repository. Pull
+    requests #131, #132, #133 and #135 held the changes and #134 the version; #134's squash merge,
+    a52e86d, at 00:08 UTC, is the release commit, and its tree is that of the head CI tested. Step 7
+    changed nothing. On that tree the suite ran 182 tests, 180 passing, none failing, 2 todo; the
+    typecheck passed, and so did CI's push run on main (run 50932019314) on its first attempt. Before
+    the merge, the owner ran `start` from the release branch in lanes-todo and reported that the
+    question about the space worked. `bmad-lanes--v1.4.0` and `lanes--v1.4.0` are annotated tags on
+    a52e86d, made at 00:10 UTC. npm's sign-in had lapsed (`npm whoami`: 401), and the owner renewed it
+    and ran the publish. 1.4.0 was published at 00:15:12 UTC, with `gitHead` a52e86d and 57 files, as
+    `latest`; its shasum is that of a build from a52e86d. Installed the way the gate installs it,
+    `bmad-lanes --version` printed 1.4.0, `lanes capabilities` listed contract 1's nine verbs, and
+    `lanes --help` exited 0. Through npx in lanes-todo, a dry run of `start --model opus` printed the
+    model and the space of the terminal it ran in. Its GitHub release, "bmad-lanes 1.4.0", has been
+    marked Latest since 00:15 UTC.
+
 ## After the first release
 
 11. Release v0.5.2 on the `v0` branch (ADR 0004). Its release commit is prepared on the local branch
