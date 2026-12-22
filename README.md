@@ -206,7 +206,7 @@ in the lane on `/bmad-build-auto ticket <ticket>`. A refused claim stops it ther
 opened. `--human` claims as a person and runs `/bmad-build`; `start <lane> --loop` runs the dev
 agent's unattended loop, which claims each ticket itself; `--dry-run` prints what it would do. A
 ticket outside BMAD's active initiative, such as a standalone story in its `backlog/`, needs
-`--initiative <folder>`: `start alpha 1 --initiative backlog`.
+`--initiative <folder>` and bmad-lanes 1.5.0 or later: `start alpha 1 --initiative backlog`.
 
 ```bash
 npx bmad-lanes@<version> start alpha 1.1 --terminal tmux --dry-run
@@ -391,8 +391,8 @@ reason in `reason` (`held`, `not-ready`, `needs-human`, `lost`, `no-claim`, `gat
 the shared remote could not be reached, in which case nothing changed.
 [src/contract.ts](src/contract.ts) is the specification.
 
-A claim whose pull request waits for review reads `landing`. On each of those `status` adds
-`conflicts`, and `heartbeat` does on the lane's own:
+A claim whose pull request waits for review reads `landing`. From 1.5.0, `status` adds `conflicts` to
+each of those, and `heartbeat` does to the lane's own:
 
 | `conflicts` | What it means |
 |---|---|
