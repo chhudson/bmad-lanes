@@ -3,8 +3,9 @@
  * command, which claims in the shell before any session opens, so a refusal stays here.
  *
  * In order: read the bmad-lanes version origin/main pins; read the Claude and GitHub accounts the
- * lane will run as, and stop if Claude is not signed in; settle the Herdr space, asking a person
- * who is there to answer (ADR 0009); find the lane's worktree, or make it;
+ * lane will run as, and stop if Claude is not signed in; refuse a lane that has a Claude Code session
+ * running (ADR 0011); settle the Herdr space, asking a person who is there to answer (ADR 0009);
+ * find the lane's worktree, or make it;
  * refuse a lane that holds a claim on another ticket, held or landing; claim; then open the
  * session in the chosen terminal, under the lane policy. Every `lanes` call runs the pinned
  * version through npx, never the lane's own `.lanes/lanes`: a lane left on an old ticket's branch
@@ -26,6 +27,7 @@ import { laneIdFor, portFor } from "./lane.ts";
 import { VERSION } from "./package-info.ts";
 import { lanePolicy } from "./lane-policy.ts";
 import { firstLine, run } from "./proc.ts";
+import { describeSession, sessionsIn } from "./sessions.ts";
 import { byHand, isTerminalKind, openTerminal, shellLine, shellQuote, TERMINALS, type Opened, type Session, type TerminalKind } from "./terminals.ts";
 import { NAME, newLane, notOnMain } from "./worktree.ts";
 
@@ -453,14 +455,33 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
     throw new Failed("error", `Claude Code is not signed in for ${where}, so the lane's session could not build: sign in there with claude auth login, then start again. Nothing was claimed`);
   }
 
+  // Two sessions in one worktree overwrite each other's work, and share one claim, so lanes cannot
+  // tell them apart. Asked before any lanes call: heartbeat may renew the claim (ADR 0011).
+  const path = join(root, WORKTREES, o.lane);
+  const exists = existsSync(path);
+  if (exists) {
+    const running = await sessionsIn(path, git.cwd);
+    if (!Array.isArray(running)) {
+      r.notes.push(`start could not check whether a Claude Code session already runs in this lane: claude agents --json failed: ${running.unknown}`);
+    } else if (running[0]) {
+      const [first, ...others] = running;
+      const ours = (name: string): boolean => name === `${o.lane} · loop` || (name.startsWith(`${o.lane} · ticket `) && TICKET.test(name.slice(`${o.lane} · ticket `.length)));
+      const more = others.length > 0 ? `, and ${others.length} more` : "";
+      const back = first.attach ? `open it with claude attach ${first.attach}` : "go back to it";
+      throw new StartStopped(
+        EXIT.refused,
+        `lane ${o.lane} already has a Claude Code session${describeSession(first, ours)}${more}, and two in one worktree overwrite each other's work: ${back}, or close it and start again. Nothing was claimed or opened`,
+        r,
+      );
+    }
+  }
+
   // Before the worktree and the claim, so that a person who stops here leaves nothing behind, and no
   // claim runs out while they choose.
   if (kind === "herdr") r.space = await chooseSpace(root, { want: o.space, ask: o.dryRun ? undefined : o.ask, say: o.say });
 
   const gitDir = await git.out(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   if (real(gitDir) !== real(above)) throw new Failed("error", `${root} is not a main checkout: its git folder is ${gitDir}. Run start in the main checkout`);
-  const path = join(root, WORKTREES, o.lane);
-  const exists = existsSync(path);
   if (exists && !records.has(real(join(path, ".git")))) {
     throw new Failed("error", `${path} is not a worktree the main checkout records: remove the folder, or make the lane with bmad-lanes lane, then start again`);
   }

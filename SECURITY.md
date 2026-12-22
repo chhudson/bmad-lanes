@@ -55,9 +55,9 @@ to a config of the lane's choosing. It runs only outside the lanes' worktrees, w
 could have made a repository whose config git would obey, and finds the main checkout from the
 `.git` folder above where it runs, so no git runs in a folder it has not checked. The plugin's hooks and `lanes` do not check
 these pointers yet. Then, in the main checkout, it runs git (a fetch, and `worktree add` for a new
-lane); `claude auth
-status` and `gh auth status --active` under your `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR`, to show the
-accounts; `npm config get cache` and `uv cache dir`; and `lanes` at the version origin/main pins.
+lane); `claude auth status` and `gh auth status --active` under your `CLAUDE_CONFIG_DIR` and
+`GH_CONFIG_DIR`, to show the accounts; `claude agents --json`, to see whether a session already runs
+in the lane; `npm config get cache` and `uv cache dir`; and `lanes` at the version origin/main pins.
 npx starts from `~/.cache/bmad-lanes/npx`, as for the plugin's hooks, and only `lanes` changes into
 the lane, so an `.npmrc` a lane left in its worktree cannot pick npm's registry. To open the session
 it runs `herdr-app`, `tmux`, `osascript` or `claude --bg`, with your environment less the variables

@@ -208,6 +208,11 @@ agent's unattended loop, which claims each ticket itself; `--dry-run` prints wha
 ticket outside BMAD's active initiative, such as a standalone story in its `backlog/`, needs
 `--initiative <folder>` and bmad-lanes 1.5.0 or later: `start alpha 1 --initiative backlog`.
 
+To reopen a lane whose terminal you closed, run the same command again: it opens a new session on the
+claim the lane still holds. From 1.5.2, `start` opens nothing in a lane that has a Claude Code session
+running, busy or idle, since two in one worktree overwrite each other's work. Go back to that
+session, or close it first.
+
 ```bash
 npx bmad-lanes@<version> start alpha 1.1 --terminal tmux --dry-run
 ```
