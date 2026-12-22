@@ -653,10 +653,20 @@ it informs is built, and a result that contradicts a decision above goes back to
   0.2 seconds with no dialog: `31:47: execution error: Not authorized to send Apple events to
   iTerm. (-1743)`. Terminal's first run also waited, 31 seconds, then opened a window; its second
   took 0.25 seconds. So `start` now says where that switch is when `osascript` reports -1743. Not measured: refusing in the dialog itself, Terminal with its switch off, and how long
-  `osascript` waits when nobody answers. Still open: whether `/lanes:start` can open a terminal
-  from a sandboxed session, which needs a release on npm and runs in the field test.
+  `osascript` waits when nobody answers. Measured 2026-12-22 (UTC) with Claude Code
+  2.1.354 and bmad-lanes 1.5.1, in two sandboxed sessions in lanes-todo's main checkout:
+  `/lanes:start` does not get as far as the terminal. The sandbox refused npm's registry, and with
+  that host allowed, npx failed with `EPERM` on the person's npm cache, `~/.npm`. Run again outside
+  the sandbox, it opened the lane in a Herdr tab. Not measured: whether the sandbox would stop
+  `herdr-app` itself.
 - S4, `--loop`: one ticket through the dev agent's loop with its worker as a subagent, under the
-  policy. This one runs after the build, in the field test.
+  policy. Measured 2026-12-22 (UTC) with Claude Code 2.1.354 and bmad-lanes 1.5.1, in a new lane of
+  lanes-todo in Herdr. The loop took story 9, the epic's one ready ticket, from `.lanes/lanes ready`,
+  claimed it and started one worker, a general-purpose subagent on `bmad-build-auto`. The worker
+  started a subagent of its own for the review, and landed lanes-todo pull request #23 from inside
+  the sandbox three minutes after the claim; both checks passed. The loop then checked the result,
+  ran the tests and stopped, with no other ticket ready. The build was too short to need a renewal,
+  so renewing a claim during a loop is not measured.
 
 ## Consequences
 
@@ -760,4 +770,7 @@ it informs is built, and a result that contradicts a decision above goes back to
 10. From #130, 2026-12-21: `--model <name>`, else the environment variable `LANES_MODEL`, reaches
    the session as `claude --model`, so a person can run lanes on another model than their default.
    The value has to look like a model's name, so that neither can hand `claude` another flag.
-   Whether BMAD's subagents follow it is not measured (#113).
+   Measured 2026-12-22 (UTC, #113): BMAD's subagents run on the session's model. With
+   `CLAUDE_CODE_SUBAGENT_MODEL` set they run on that one instead, BMAD's reviewers among them, though
+   BMAD wants reviewers at the session's capability; so `start` gets no `--worker-model`. A model
+   Claude names when it starts a subagent wins over the variable [sub-agents, "Choose a model"].
