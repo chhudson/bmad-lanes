@@ -83,7 +83,8 @@ function terminalScript(line: string): string {
   return `tell application "Terminal" to do script ${appleScriptString(line)}`;
 }
 
-async function launch(cmd: string, args: string[], cwd: string): Promise<RunResult | string> {
+/** Runs a terminal's program; a string says why it could not be run at all. */
+export async function launch(cmd: string, args: string[], cwd: string): Promise<RunResult | string> {
   try {
     return await run(cmd, args, { cwd, env: launcherEnv() });
   } catch {
@@ -96,14 +97,15 @@ function failure(kind: TerminalKind, r: RunResult | string): Opened {
   return { kind, opened: false, detail: why };
 }
 
-export async function openTerminal(kind: TerminalKind, s: Session): Promise<Opened> {
+/** `space`: the Herdr space to open in (src/herdr.ts); null leaves it to Herdr. */
+export async function openTerminal(kind: TerminalKind, s: Session, space: { id: string; name: string } | null): Promise<Opened> {
   const at = s.worktree;
   switch (kind) {
     case "none":
       return { kind, opened: false, detail: `run it yourself: ${byHand(s)}` };
     case "herdr": {
-      const r = await launch("herdr-app", ["do", "tab.new", "--name", s.name, "--folder", at, "--argv", JSON.stringify(s.argv), "--focus", "false"], at);
-      return typeof r !== "string" && r.code === 0 ? { kind, opened: true, detail: `Herdr tab "${s.name}"` } : failure(kind, r);
+      const r = await launch("herdr-app", ["do", "tab.new", "--name", s.name, "--folder", at, ...(space ? ["--space", space.id] : []), "--argv", JSON.stringify(s.argv), "--focus", "false"], at);
+      return typeof r !== "string" && r.code === 0 ? { kind, opened: true, detail: `Herdr tab "${s.name}"${space ? ` in the space ${space.name}` : ""}` } : failure(kind, r);
     }
     case "tmux": {
       const window = ["-c", at, "-n", s.short, ...s.argv];

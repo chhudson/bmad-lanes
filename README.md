@@ -208,12 +208,17 @@ npx bmad-lanes@<version> start alpha 1.1 --terminal tmux --dry-run
 
 | Value | Where the session opens |
 |---|---|
-| `herdr` | a Herdr tab |
+| `herdr` | a Herdr tab, in the space you ran `start` in or another you pick |
 | `tmux` | a window in the current tmux session, or in a detached session `lanes` |
 | `iterm` | an iTerm2 tab |
 | `terminal` | a Terminal window |
 | `bg` | `claude --bg`, which `claude attach` opens |
 | `none` | nowhere: `start` prints the command for you to run. This is the default, and when nothing chose it, `start` also says how to have it open the session |
+
+From 1.4.0, a lane in Herdr opens in the space whose terminal ran `start`, whichever space the
+window shows by then. When this machine has several, `start` lists them before it claims: press
+Enter for that one, or type another's number. `--space <name>` chooses without asking. Where nobody
+can answer, as when Claude Code runs `start`, it asks nothing and prints the space and the others.
 
 The first time `iterm` or `terminal` runs, macOS asks whether the app your shell runs in, such as
 Herdr Core, may control iTerm or Terminal, and `start` waits for your answer. While that app's
@@ -350,7 +355,7 @@ bounds a lane and what does not, how it sends the GitHub token, and how to repor
 
 | Where | What |
 |---|---|
-| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0008 record what changed as it was built and field-tested |
+| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0009 record what changed as it was built and field-tested |
 | [SECURITY.md](SECURITY.md) | what bmad-lanes writes and runs, what bounds a lane, the GitHub token, and reporting a vulnerability |
 | [UPGRADING.md](UPGRADING.md) | releases that ask for more than `update`, and the move from bmad-beads-template v0.5 |
 | [plugin/README.md](plugin/README.md) | the Claude Code plugin |

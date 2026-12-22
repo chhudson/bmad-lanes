@@ -9,6 +9,7 @@
  *   gh         `auth status --json hosts` answers for the GH_CONFIG_DIR it sees
  *   npx        records the package it was asked for, then runs the lanes under test, given as
  *              `-- lanes <args>` or `-- sh -c <script> sh <folder> <args>` with `lanes` on PATH
+ *   herdr-app  `ls` prints the spaces the behaviour file gives; anything else as below
  *   herdr-app, tmux, osascript
  *              recorded; print to stderr and exit as the behaviour file says (tmux: per subcommand)
  */
@@ -34,7 +35,20 @@ export interface ClaudeAccount {
   orgName?: string;
 }
 
+/** A space in the Herdr window, as `herdr-app ls` prints it (herdr-app 0.1.21). */
+export interface HerdrSpace {
+  id: string;
+  name: string;
+  folder: string;
+  /** The machine it lives on, or null for this one. */
+  machine: string | null;
+  active: boolean;
+  tabs: Array<{ id: string; name: string; active: boolean; settled: boolean; terminals: Array<{ terminal: string }> }>;
+}
+
 export interface Behaviour {
+  /** The spaces in the Herdr window. */
+  spaces: HerdrSpace[];
   /** Keyed by CLAUDE_CONFIG_DIR, or "" when it is unset. A folder not listed is signed out. */
   claude: Record<string, ClaudeAccount>;
   /** Keyed by GH_CONFIG_DIR, or "" when it is unset: the active login on github.com, or null. */
@@ -75,6 +89,10 @@ if (tool === "claude" && argv.includes("--bg")) {
   process.stdout.write("Started background session lanes-stub-1\n");
   process.exit(exitOf());
 }
+if (tool === "herdr-app" && argv[0] === "ls" && exitOf() === 0) {
+  process.stdout.write(JSON.stringify({ spaces: b.spaces, recent: [] }) + "\n");
+  process.exit(0);
+}
 if (tool === "gh" && argv[0] === "auth" && argv[1] === "status") {
   const login = b.gh[process.env.GH_CONFIG_DIR ?? ""] ?? null;
   const hosts = login ? { "github.com": [{ host: "github.com", login, active: true, state: "success" }] } : {};
@@ -109,7 +127,7 @@ export class Stubs {
     this.bin = join(dir, "bin");
     this.behaviourFile = join(dir, "behaviour.json");
     this.logFile = join(dir, "calls.jsonl");
-    this.behaviour = { claude: { "": { loggedIn: true, email: "lane-tester@example.invalid" } }, gh: { "": "lane-tester" }, exit: {}, stderr: {}, lanes: lanesCommand() };
+    this.behaviour = { spaces: [], claude: { "": { loggedIn: true, email: "lane-tester@example.invalid" } }, gh: { "": "lane-tester" }, exit: {}, stderr: {}, lanes: lanesCommand() };
   }
 
   static async create(dir: string): Promise<Stubs> {

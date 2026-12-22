@@ -1,6 +1,6 @@
 ---
 description: Start a lane on a BMAD ticket, or a lane running the dev agent's unattended loop, in a new terminal. A person starts lanes, since each draws on their Claude usage and works under their GitHub account.
-argument-hint: "<lane> <ticket> [--auto | --human] [--terminal <kind>] [--model <name>] [--dry-run], or <lane> --loop"
+argument-hint: "<lane> <ticket> [--auto | --human] [--terminal <kind>] [--space <name>] [--model <name>] [--dry-run], or <lane> --loop"
 disable-model-invocation: true
 ---
 
@@ -10,11 +10,16 @@ disable-model-invocation: true
 2. Read `version` from `.lanes/installed.json` at the top of this checkout, so the lane is started
    by the bmad-lanes release this project uses. If the file is missing, stop: bmad-lanes is not set
    up here (`/lanes:setup`).
-3. Run `npx --yes bmad-lanes@<version> start $ARGUMENTS` here. Before it claims, it prints the
+3. If the lane will open in Herdr (`--terminal herdr`, or no `--terminal` and `LANES_TERMINAL` is
+   `herdr`) and the arguments have neither `--space` nor `--dry-run`, run step 4's command once with
+   `--dry-run` added. Its `space` line gives the space the lane would open in, then any others. When
+   it names others, ask the user which one to use, that space first, and add `--space <their pick>`
+   in step 4. A release before 1.4.0 prints no `space` line: go on without asking.
+4. Run `npx --yes bmad-lanes@<version> start $ARGUMENTS` here. Before it claims, it prints the
    Claude and GitHub accounts the lane will run as: show them to the user. Without `--terminal` it
    uses `LANES_TERMINAL`, and with neither it prints the command for the user to run. `--model`,
    else `LANES_MODEL`, picks the lane's model; pass one only when the user names it.
-4. Report the result:
+5. Report the result:
    - Exit 0: the lane's worktree, the claim (ticket, branch, port) and where the session opened.
      With `--terminal bg`, the id that `claude attach` takes. With no terminal, the command it
      printed, to run in a new terminal, and its note on how to have `start` open one next time.

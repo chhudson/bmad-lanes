@@ -15,6 +15,7 @@
  * `--json` prints one JSON object instead.
  */
 
+import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { EXIT } from "./contract.ts";
 import { Failed } from "./errors.ts";
@@ -37,9 +38,9 @@ usage: npx bmad-lanes <command> [options]
   lane <name> [--initiative <folder>]
                                   a new lane: a worktree of this clone in
                                   .lanes/worktrees/<name>, at a fresh origin/main
-  start <lane> <ticket> [--auto | --human] [--terminal <kind>] [--model <name>]
-                        [--initiative <folder>] [--dry-run]
-  start <lane> --loop [--terminal <kind>] [--model <name>] [--dry-run]
+  start <lane> <ticket> [--auto | --human] [--terminal <kind>] [--space <name>]
+                        [--model <name>] [--initiative <folder>] [--dry-run]
+  start <lane> --loop [--terminal <kind>] [--space <name>] [--model <name>] [--dry-run]
                                   start a lane: make its worktree if need be, claim the
                                   ticket here, then open Claude Code on it under the lane
                                   policy (--loop: the dev agent's unattended loop, which
@@ -51,6 +52,8 @@ usage: npx bmad-lanes <command> [options]
 
   --terminal  where start opens the session: herdr, tmux, iterm, terminal, bg or none
               (default: LANES_TERMINAL, else none, which prints the command)
+  --space     the Herdr space start opens the lane in, by name or id (default: the one
+              start runs in; at a terminal, start asks when there are several)
   --model     the model start opens Claude Code on, such as opus
               (default: LANES_MODEL, else Claude Code's own default)
   --human     start: a person builds with bmad-build; --auto (the default) runs bmad-build-auto
@@ -94,6 +97,22 @@ function printRemoveV0(r: RemoveV0Result): void {
   for (const n of r.notes) console.log(`note: ${n}`);
 }
 
+/** One question at the terminal. Null when the person closes it, with Ctrl-C or Ctrl-D. */
+function askPerson(question: string): Promise<string | null> {
+  return new Promise((answered) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    let line: string | null = null;
+    rl.once("close", () => {
+      if (line === null) process.stdout.write("\n");
+      answered(line);
+    });
+    rl.question(question, (typed) => {
+      line = typed;
+      rl.close();
+    });
+  });
+}
+
 async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -108,6 +127,7 @@ async function main(argv: string[]): Promise<number> {
       human: { type: "boolean" },
       loop: { type: "boolean" },
       terminal: { type: "string" },
+      space: { type: "string" },
       model: { type: "string" },
       archive: { type: "string" },
       version: { type: "boolean" },
@@ -190,12 +210,14 @@ async function main(argv: string[]): Promise<number> {
           loop: values.loop ?? false,
           human: values.human ?? false,
           terminal: values.terminal,
+          space: values.space,
           model: values.model,
           initiative: values.initiative,
           dryRun: values["dry-run"] ?? false,
           say: (line) => {
             if (!json) console.log(line);
           },
+          ask: !json && process.stdin.isTTY && process.stdout.isTTY ? askPerson : undefined,
         });
         say(r, () => {
           for (const n of r.notes) console.log(`note: ${n}`);
