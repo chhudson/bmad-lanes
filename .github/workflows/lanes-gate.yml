@@ -50,7 +50,7 @@ jobs:
       - name: Install bmad-lanes outside the checkout
         working-directory: ${{ runner.temp }}
         env:
-          LANES_VERSION: 1.5.1
+          LANES_VERSION: 1.5.2
         run: npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/bmad-lanes" "bmad-lanes@${LANES_VERSION}"
       - name: Run the ticket gate
         env:
