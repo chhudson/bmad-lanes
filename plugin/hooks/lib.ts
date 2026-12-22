@@ -14,9 +14,10 @@
  * Whatever a claim says came from the shared remote, which anyone with push access writes, and a
  * well-formed name can still read as an instruction. So of a claim's fields Claude hears only
  * those this checkout confirms (`confirmed`): the branch if it is the one checked out, the
- * initiative if this checkout's plan has it, and the ticket as a numeric BMAD ref. Messages from
- * lanes are never repeated. LANES_CMD, a path or a JSON array the user
- * sets, replaces all that, as it does for the acceptance suite.
+ * initiative if this checkout's plan has it, and the ticket as a numeric BMAD ref. Of the files a
+ * landed branch conflicts in, Claude hears the number (`conflictCount`). Messages from lanes are
+ * never repeated. LANES_CMD, a path or a JSON array the user sets, replaces all that, as it does for
+ * the acceptance suite.
  */
 
 import { spawn } from "node:child_process";
@@ -179,6 +180,17 @@ export function checked(reply: LanesReply): ClaimView | undefined {
   }
   if (o["expires"] !== null && (typeof o["expires"] !== "string" || !ISO.test(o["expires"]))) return undefined;
   return o as unknown as ClaimView;
+}
+
+/**
+ * How many files keep this lane's landed branch from merging into main, as the claim in a heartbeat
+ * reply lists them (ADR 0010); 0 when it lists none, or `conflicts` is not a list of strings: null
+ * when lanes could not tell, absent from a lanes older than the field. Only the number leaves here:
+ * whoever wrote the branch chose the names.
+ */
+export function conflictCount(reply: LanesReply): number {
+  const files = (reply.json?.["claim"] as Record<string, unknown> | null | undefined)?.["conflicts"];
+  return Array.isArray(files) && files.every((f) => typeof f === "string") ? files.length : 0;
 }
 
 /** What of a claim this checkout confirms; a field it cannot confirm is left out. */

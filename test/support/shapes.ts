@@ -69,7 +69,11 @@ export function checkTicket(x: unknown, path: string): void {
   bool(o["done_checkpoint"], `${path}.done_checkpoint`);
 }
 
-export function checkClaim(x: unknown, path: string): void {
+/**
+ * `tested` for the claims of `status` and `heartbeat`: there a `landing` claim always has `conflicts`,
+ * null or a list of files (ADR 0010). No other claim has it, whatever verb or refusal gives it.
+ */
+export function checkClaim(x: unknown, path: string, tested = false): void {
   checkTicketRef(x, path);
   const o = obj(x, path);
   laneId(o["lane"], `${path}.lane`);
@@ -78,6 +82,10 @@ export function checkClaim(x: unknown, path: string): void {
   if (o["expires"] !== null) iso(o["expires"], `${path}.expires`);
   str(o["branch"], `${path}.branch`);
   bool(o["human"], `${path}.human`);
+  if (tested && o["state"] === "landing") {
+    if (!("conflicts" in o)) fail(`${path}.conflicts`, "null or an array on a landing claim", undefined);
+    if (o["conflicts"] !== null) arr(o["conflicts"], `${path}.conflicts`, str);
+  } else if ("conflicts" in o) fail(`${path}.conflicts`, "absent: only status and heartbeat give it, on a landing claim", o["conflicts"]);
 }
 
 function checkEvent(x: unknown, path: string): void {
@@ -133,7 +141,7 @@ export function checkOutput(verb: Verb, x: unknown): void {
       return;
     }
     case "heartbeat": {
-      checkClaim(o["claim"], "heartbeat.claim");
+      checkClaim(o["claim"], "heartbeat.claim", true);
       bool(o["renewed"], "heartbeat.renewed");
       const lane = obj(o["lane"], "heartbeat.lane");
       laneId(lane["id"], "heartbeat.lane.id");
@@ -158,7 +166,7 @@ export function checkOutput(verb: Verb, x: unknown): void {
       return;
     }
     case "status":
-      arr(o["claims"], "status.claims", checkClaim);
+      arr(o["claims"], "status.claims", (y, p) => checkClaim(y, p, true));
       return;
     case "events":
       arr(o["events"], "events.events", checkEvent);

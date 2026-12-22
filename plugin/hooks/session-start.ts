@@ -1,11 +1,13 @@
 /**
  * SessionStart: in a bmad-lanes project, renew this lane's claim if it is due (ADR 0005) and tell
  * Claude where it stands: the ticket it holds, or that it holds none, or that another lane took it
- * over. Its plain stdout is added to Claude's context. Outside a bmad-lanes project it prints nothing. It names only the
- * claim fields this checkout confirms (lib.ts, `confirmed`); every other word is fixed text.
+ * over. A lane whose landed branch conflicts with main hears in how many files, and how to clear it
+ * (ADR 0010). Its plain stdout is added to Claude's context. Outside a bmad-lanes project it prints
+ * nothing. It names only the claim fields this checkout confirms (lib.ts, `confirmed`); every other
+ * word is fixed text.
  */
 
-import { checked, confirmed, lanes, lanesWorktree, markAsked, readInput } from "./lib.ts";
+import { checked, confirmed, conflictCount, lanes, lanesWorktree, markAsked, readInput } from "./lib.ts";
 
 const input = await readInput();
 const wt = await lanesWorktree(input.cwd ?? process.cwd());
@@ -32,6 +34,12 @@ if (wt) {
         ? "The ticket is landing: if review asks for changes, commit them on this branch and run `.lanes/lanes land` again."
         : "Work only on this ticket. When the story is built and committed, run `.lanes/lanes land`. Never merge the pull request.",
     );
+    const conflicts = claim.state === "landing" ? conflictCount(reply) : 0;
+    if (conflicts > 0) {
+      lines.push(
+        `Its pull request conflicts with main in ${conflicts} ${conflicts === 1 ? "file" : "files"}, which \`.lanes/lanes status\` names. To clear that, on the claim's branch: run \`git fetch origin main\`, then \`git merge origin/main\`; resolve the conflict as part of the story; rerun the tests; and run \`.lanes/lanes land\` again.`,
+      );
+    }
   } else if (reason === "no-claim") {
     lines.push(
       "bmad-lanes: this project builds in parallel lanes (AGENTS.md, section Lanes), and this worktree holds no ticket.",

@@ -3,10 +3,12 @@
  * status and events in plain git against the shared remote, and the ticket gate CI runs.
  */
 
+import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { containers, hasInitiative, LANDED_STATUSES, next, outputFolder, PLANNING_STATUSES, resolveInitiative, status as bmadStatus, treeAt, whyBlocked, type Row } from "./bmad.ts";
 import {
   claimRef,
+  emptyTree,
   fetchOrigin,
   history,
   isLive,
@@ -309,6 +311,63 @@ async function branchOnOrigin(lane: Lane, branch: string, as: string): Promise<s
 }
 
 /**
+ * The files in which `branch`, as it is on origin, conflicts with origin/main as last fetched: none
+ * when it merges, null when lanes cannot tell (ADR 0010). Whatever goes wrong here is null: this
+ * must not fail the verb that asks.
+ *
+ * git merges the two commits without the lane's checkout or index, and without what the host that
+ * merges the pull request may not have, since each could hide a conflict there: `.gitattributes`, for
+ * which an empty tree stands in; the person's own attributes and the machine's; and the person's
+ * `merge.default`, `merge.renames` and `merge.directoryRenames`, set here to git's defaults. The rest
+ * of their git config still counts, `merge.renameLimit` for one, and so does the clone's
+ * `.git/info/attributes`, which git has no way to turn off. `--attr-source` came in git 2.41; an older
+ * git refuses it, which is null too. So is a conflict for which git names no file, as when one side
+ * splits a folder the other adds to.
+ *
+ * Each call fetches through a ref of its own: calls at once in one worktree (an agent's heartbeat,
+ * its session's hook, a person's status) would otherwise remove each other's.
+ */
+async function conflictsWithMain(lane: Lane, branch: string): Promise<string[] | null> {
+  try {
+    const theirs = await branchOnOrigin(lane, branch, `${NS}/conflicts/${randomUUID()}`);
+    if (theirs === undefined) return null;
+    const r = await lane.git.run(
+      [
+        "-c",
+        "core.attributesFile=/dev/null",
+        "-c",
+        "merge.default=text",
+        "-c",
+        "merge.renames=true",
+        "-c",
+        "merge.directoryRenames=conflict",
+        `--attr-source=${await emptyTree(lane)}`,
+        "merge-tree",
+        "--write-tree",
+        "--name-only",
+        "--no-messages",
+        "-z",
+        await mainSha(lane),
+        theirs,
+      ],
+      { env: { GIT_ATTR_NOSYSTEM: "1" } },
+    );
+    if (r.code === 0) return [];
+    // The merged tree's id comes first, then each conflicting file once. git also exits 1 for some
+    // errors, with no output, so a conflict is taken only from the files it names.
+    const files = r.code === 1 ? r.stdout.split("\0").slice(1).filter(Boolean) : [];
+    return files.length > 0 ? files : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A claim as `status` and `heartbeat` report it: a `landing` one says whether its branch still merges. */
+async function withConflicts(lane: Lane, c: Claim): Promise<Claim> {
+  return c.state === "landing" ? { ...c, conflicts: await conflictsWithMain(lane, c.branch) } : c;
+}
+
+/**
  * Puts the lane on its claim's branch, starting from `from`: the branch on origin if a previous
  * lane pushed it, else main. A worktree of this clone that still has the branch checked out belongs
  * to a lane whose claim was just taken over; it is detached first, keeping its HEAD and its files.
@@ -343,7 +402,7 @@ export async function heartbeat(cwd: string, opts: { ttl?: number | undefined })
   });
   const v = view(rec, false, Date.now());
   if (!v) throw new Failed("error", "a renewed claim has no view");
-  return { ok: true, verb: "heartbeat", claim: v, renewed: written, lane: { id: lane.id, port: rec.port } };
+  return { ok: true, verb: "heartbeat", claim: await withConflicts(lane, v), renewed: written, lane: { id: lane.id, port: rec.port } };
 }
 
 export async function release(cwd: string): Promise<ReleaseOutput> {
@@ -458,7 +517,10 @@ export async function status(cwd: string): Promise<StatusOutput> {
   const claims = all
     .flatMap((c) => view(c, landed.has(`${c.initiative}/${c.ticket}`), now, open) ?? [])
     .sort((a, b) => `${a.initiative}/${a.ticket}`.localeCompare(`${b.initiative}/${b.ticket}`));
-  return { ok: true, verb: "status", claims };
+  // One after another: there are a few lanes at most, and fetches at once contend for a shallow clone's lock.
+  const told: Claim[] = [];
+  for (const c of claims) told.push(await withConflicts(lane, c));
+  return { ok: true, verb: "status", claims: told };
 }
 
 export async function events(cwd: string): Promise<EventsOutput> {

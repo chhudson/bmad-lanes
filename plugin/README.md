@@ -4,13 +4,18 @@ Parallel lanes for a BMAD 7 project: each lane is a git worktree that claims one
 it, and lands it through a pull request. The plugin adds:
 
 - a session-start hook that renews the lane's claim when it is due and tells Claude which
-  ticket the lane holds, or that it holds none, or that another lane took it over;
+  ticket the lane holds, or that it holds none, or that another lane took it over. When the lane's
+  landed pull request conflicts with main, it also says in how many files and how to clear that;
 - a background hook that keeps the claim renewed while Claude works, asking at most once every
   10 minutes, and speaks up only when the claim is lost;
 - skills: `/lanes:ready`, `/lanes:status`, `/lanes:claim`, `/lanes:land`, `/lanes:release`,
   `/lanes:new-lane`, `/lanes:setup`, `/lanes:start`, which starts a lane in a new terminal and
   runs only when you type it, and `/lanes:accounts`, which sets up several Claude and GitHub
   accounts side by side.
+
+`/lanes:status` starts with the landed pull requests that conflict with main, and names their files.
+It says so when lanes could not tell, as with a git older than 2.41; the session-start hook then does
+not mention conflicts.
 
 A project needs bmad-lanes installed first (`/lanes:setup`, or `npx bmad-lanes install`): the
 plugin runs the project's own `.lanes/lanes`. A lane without the plugin still works and is still
