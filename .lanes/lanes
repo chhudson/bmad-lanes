@@ -1,5 +1,5 @@
 #!/bin/sh
-# The `lanes` command for this project, pinned to bmad-lanes 1.4.0.
+# The `lanes` command for this project, pinned to bmad-lanes 1.5.0.
 #
 # Written by `npx bmad-lanes install`; `bmad-lanes update` rewrites it, so change it there.
 # Run it as `.lanes/lanes <verb>`. Plain `npx lanes` would fetch a different npm package,
@@ -9,6 +9,6 @@ if grep -Eq '"name"[[:space:]]*:[[:space:]]*"bmad-lanes"' "$here/../package.json
   # bmad-lanes' own repository. When its version is the one pinned here, npx counts the checkout as
   # the installed package and finds no `lanes` in it, so npx is pointed at a folder that is no
   # package. Other projects don't get this: it would hide their .npmrc from npx.
-  exec npx --yes --prefix "$here" --package="bmad-lanes@1.4.0" -- lanes "$@"
+  exec npx --yes --prefix "$here" --package="bmad-lanes@1.5.0" -- lanes "$@"
 fi
-exec npx --yes --package="bmad-lanes@1.4.0" -- lanes "$@"
+exec npx --yes --package="bmad-lanes@1.5.0" -- lanes "$@"
