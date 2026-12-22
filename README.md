@@ -388,6 +388,7 @@ TypeScript in `src/` directly, so `node src/cli.ts <verb>` (the `lanes` command)
 | `test/` | the acceptance suite and the tests of each part |
 | `docs/adr/` | the decisions |
 | `docs/references/` | vendored standards, such as the style checklist prose here is reviewed against |
+| `_bmad/`, `.claude/skills/`, `.lanes/` | BMAD 7 and bmad-lanes themselves, installed as in any project: this repository is built in its own lanes |
 
 A change reaches `main` through a pull request whose `test` check passes. The acceptance suite is
 v1's definition of done, so weakening a test to make it pass is a design change, and
@@ -396,4 +397,5 @@ v1's definition of done, so weakening a test to make it pass is a design change,
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Vendored material under `docs/references/` keeps its own licence.
+MIT, see [LICENSE](LICENSE). Vendored material under `docs/references/` keeps its own licence, and so
+do BMAD's files; [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has their notice.

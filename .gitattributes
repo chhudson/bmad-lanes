@@ -1,0 +1,5 @@
+# bmad-lanes:begin (written by bmad-lanes; `bmad-lanes update` rewrites this section)
+# Lanes append to BMAD's deferred-work.md in parallel. When a lane merges main in, git's built-in
+# union driver keeps the lines from both sides instead of stopping on a conflict.
+deferred-work.md merge=union
+# bmad-lanes:end

@@ -12,3 +12,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# bmad-lanes:begin (written by bmad-lanes; `bmad-lanes update` rewrites this section)
+# Lane worktrees, made by `npx bmad-lanes lane <name>`.
+/.lanes/worktrees/
+# bmad-lanes:end

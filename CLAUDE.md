@@ -26,6 +26,15 @@ what loads it: Claude Code reads `AGENTS.md` on its own only when there is no `C
   BMAD's `_bmad/custom/rules.toml` and `.gitattributes`; and `v0-files.json`, every version v0
   shipped of the files `remove-v0` removes only when unedited. A rule may set only keys the target
   skill's `customize.toml` exposes; `test/bmad-rules.test.ts` runs BMAD's own `--check` on them.
+- Its own lanes: BMAD 7.2.1 is installed in `_bmad/` and `.claude/skills/`, and bmad-lanes at the
+  version in `.lanes/installed.json`. `.lanes/lanes` runs that published version; `src/` is the next
+  one, so `node src/cli.ts` in a lane tries unreleased code on real claims. `npx bmad-lanes@<version>`
+  fails here when the checkout is at that version ("command not found"): type
+  `npx --prefix .lanes bmad-lanes@<version> <command>`, for `start`, `lane`, `update` and `protect`,
+  and in place of the command a `lanes` skill gives. After a release, run its `update` here.
+- Dependabot also bumps the actions in `.github/workflows/lanes-gate.yml`, which `update` then
+  refuses to rewrite as edited by hand. Make the same bump in `assets/github/workflows/`, and give
+  that release's `update` `--force`.
 - Plugin: `plugin/` is the Claude Code plugin `lanes` (skills, and hooks in TypeScript that Node
   runs directly), listed by the marketplace in `.claude-plugin/marketplace.json`. Its version
   stays equal to the package's. `claude plugin validate --strict plugin` checks it. Hooks never
