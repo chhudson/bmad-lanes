@@ -279,6 +279,23 @@ owner's to do; agents prepare and report.
     model and the space of the terminal it ran in. Its GitHub release, "bmad-lanes 1.4.0", has been
     marked Latest since 00:15 UTC.
 
+    Done for 1.5.0 on 2026-12-22 (UTC), carrying `conflicts` on a `landing` claim (ADR 0010), the guide
+    to how a project releases with its step in `/lanes:setup`, and the fix that has `start
+    --initiative` tell the build where its ticket is. Pull requests #138, #142 and #144 held the
+    changes and #145 the version; #145's squash merge, f3f52ca, at 03:05 UTC, is the release commit,
+    and its tree is that of the head CI tested. The owner had an agent merge #142 to #145, each once its
+    checks had passed. #144 is the first change planned as a ticket here and built in a lane that
+    `start` opened: 30 minutes from the claim to its pull request. The suite runs in that lane's
+    sandbox but for one test in `test/sync.test.ts`, whose stand-in git calls `mktemp`, which the
+    sandbox refuses. Step 7 changed nothing. On the release's tree the suite ran 198 tests, 196
+    passing, none failing, 2 todo; the typecheck passed, and so did CI's push run on main (run
+    50959888359) on its first attempt. `bmad-lanes--v1.5.0` and `lanes--v1.5.0` are annotated tags on
+    f3f52ca, made at 03:05 UTC. The owner ran the publish. 1.5.0 was published at 03:30:53 UTC, with
+    `gitHead` f3f52ca and 57 files, as `latest`; its shasum is that of a build from f3f52ca. Installed
+    the way the gate installs it, `bmad-lanes --version` printed 1.5.0, `lanes capabilities` listed
+    contract 1's nine verbs, and `lanes --help` exited 0. Its GitHub release, "bmad-lanes 1.5.0", has
+    been marked Latest since 03:31 UTC.
+
 ## After the first release
 
 11. Release v0.5.2 on the `v0` branch (ADR 0004). Its release commit is prepared on the local branch
