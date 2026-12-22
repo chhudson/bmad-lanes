@@ -92,8 +92,8 @@ settings file but managed settings, so a project's own settings cannot loosen it
   files, measured on macOS only, and on `start` checking every lane's pointers when it runs.
 - The session cannot switch to `bypassPermissions`. Asked for at the start, it runs in your default
   mode instead.
-- On macOS, with Claude Code 2.1.351, a sandboxed command could not read other processes'
-  arguments or environment: `ps` and `pgrep` fail, and `sysctl(KERN_PROCARGS2)` read 3 of 997
+- On macOS, with Claude Code 2.1.354, a sandboxed command could not read other processes'
+  arguments or environment: `ps` and `pgrep` fail, and `sysctl(KERN_PROCARGS2)` read 3 of 1040
   processes, 2 of them its own parents. No document promises this, so each field test measures it
   again. On Linux the sandbox's PID namespace hides other processes.
 - gh's network commands fail inside the macOS sandbox (it cannot verify TLS there). The policy

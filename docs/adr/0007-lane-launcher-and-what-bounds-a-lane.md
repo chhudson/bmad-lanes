@@ -627,6 +627,9 @@ it informs is built, and a result that contradicts a decision above goes back to
   successes, printing no contents: 3 of 976 inside the sandbox, 2 of them its own parent processes
   inside the sandbox; 676 of 970 for the same probe run outside it. See "What bounds a lane".
   Measured again on 2026-12-17 with Claude Code 2.1.351: 3 of 997, 2 of them its own parents.
+  And on 2026-12-22 (UTC) with Claude Code 2.1.354 on macOS 27.2.1, in lane `a` under 1.5.1's
+  policy: 3 of 1040, 2 of them its own parents, and 733 of 1029 outside the sandbox; `ps` and
+  `pgrep` failed as before.
 - S3, terminals. Measured: a terminal from `hc run --no-parent` has no space or tab in the Herdr
   window, and `herdr-app do terminal.keep --terminal <t> --place tab` gives an existing one a tab;
   `herdr-app do tab.new --argv` starts one in a tab, which is how the S1 build was opened.
