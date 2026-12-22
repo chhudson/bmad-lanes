@@ -292,6 +292,20 @@ owner's to do; agents prepare and report.
     and was squash-merged as 7ccd9f5. `v0.5.2` is an annotated tag on 7ccd9f5, and its GitHub
     release, "v0.5.2: bmad-lanes replaces this template", was published at 22:37 UTC; GitHub lists
     it as the repository's latest release, since v1's releases are tags and npm versions only.
+
+    Every later v0 release goes the same way, with two rules. Create its GitHub release with
+    `--latest=false`: GitHub otherwise chooses the Latest release itself, and Latest belongs to
+    bmad-lanes. And look at which files it changes: `remove-v0` knows 13 of v0's files by their
+    content (`assets/v0-files.json`), so a v0 release that changes one of them also needs that list
+    regenerated, and a bmad-lanes release to carry it. `test/remove-v0.test.ts` fails until it is.
+
+    Done for v0.5.3 on 2026-12-22 (UTC), whose links open bmad-lanes' current upgrade guide and not
+    the one at 1.0.0 (#115). Pull request #139, one commit from `release/v0.5.3` into `v0`, passed
+    `test` and was squash-merged as 4f26f5c. Before that, the updaters of v0.3.1, v0.5.0 and v0.5.2
+    each took a fresh copy of their release to v0.5.3 from a scratch copy of this repository, with no
+    conflicts and nothing of bmad-lanes 1.x. `v0.5.3` is an annotated tag on 4f26f5c, and its GitHub
+    release, "v0.5.3: the current upgrade guide", was published at 01:33 UTC with `--latest=false`;
+    bmad-lanes 1.4.0 stayed Latest. None of the 13 files changed.
 12. On a real project, run `npx bmad-lanes@<version> install`, then `protect` once the workflow
     is on main. Done 2026-12-15 with 1.0.1 on chhudson/lanes-todo, a new private repository:
     BMAD 7.2.1, planned as one standalone epic of four stories (1 and 2 in parallel, 3 after 1,
