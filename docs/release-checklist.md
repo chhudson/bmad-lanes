@@ -82,8 +82,9 @@ owner's to do; agents prepare and report.
     updaters. Each was offered v0.5.1, or nothing new, and once `v0.5.2` was tagged on
     `release/v0.5.2`, v0.5.2; the v0.5.1 project's six files were exactly the release's, and no
     project saw a file of v1's. `npm version` makes a `v<version>` tag, so set the version by hand
-    (step 9) or run it with `--no-git-tag-version`. Before `npm publish`, check that `npm whoami`
-    names you: with a lapsed sign-in, npm answers the upload with 404 Not Found rather than asking
+    (step 9) or run it with `--no-git-tag-version`. Before `npm publish`, check that the
+    checkout is on the tagged commit (`git describe --exact-match` names the tag), since npm records
+    whatever is checked out as the package's `gitHead`, and that `npm whoami` names you: with a lapsed sign-in, npm answers the upload with 404 Not Found rather than asking
     you to sign in (seen at 1.0.3), and `npm login` renews it. `npm publish` then asks for a sign-in
     in the browser, and waits for it only in a terminal that can: from an agent's shell it prints the
     link, fails with `EOTP` and uploads nothing (seen at 1.3.0), so the owner runs the publish.
@@ -295,6 +296,21 @@ owner's to do; agents prepare and report.
     the way the gate installs it, `bmad-lanes --version` printed 1.5.0, `lanes capabilities` listed
     contract 1's nine verbs, and `lanes --help` exited 0. Its GitHub release, "bmad-lanes 1.5.0", has
     been marked Latest since 03:31 UTC.
+
+    Done for 1.5.1 on 2026-12-22 (UTC), carrying three small fixes (#148): a lane keeps its ticket when
+    its machine's name changes, `start` and `lane` name the project that lacks bmad-lanes, and the
+    suite passes in a lane's sandbox on macOS. #149 held the version; its squash merge, 35c12cb, at
+    04:01 UTC, is the release commit, and its tree is that of the head CI tested. The owner had an
+    agent merge both, each once its checks had passed. Step 7 changed nothing. On that tree the suite
+    ran 201 tests, 199 passing, none failing, 2 todo; the typecheck passed, and so did CI's push run on
+    main (run 50968210224) on its first attempt. `bmad-lanes--v1.5.1` and `lanes--v1.5.1` are annotated
+    tags on 35c12cb, made at 04:01 UTC. 1.5.1 was published at 03:58:03 UTC, before that merge, with
+    the release branch checked out, so its `gitHead` is 8069397, #149's head, and not the tagged
+    commit. The two hold the same files, and the package is byte for byte a build from 35c12cb: its
+    sha512 integrity is the same. It has 57 files and is `latest`. Step 10 now says to check the commit
+    first. Installed the way the gate installs it, `bmad-lanes --version` printed 1.5.1, `lanes
+    capabilities` listed contract 1's nine verbs, and `lanes --help` exited 0. Its GitHub release,
+    "bmad-lanes 1.5.1", has been marked Latest since 04:04 UTC.
 
 ## After the first release
 
