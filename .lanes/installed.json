@@ -1,9 +1,9 @@
 {
   "bmadLanes": 1,
-  "version": "1.5.1",
+  "version": "1.5.2",
   "owned": {
-    ".github/workflows/lanes-gate.yml": "34ae6850c6115ac1a5719bc2a2d7423ce6d1adb5ad76ac53c8b06256906eb8b0",
-    ".lanes/lanes": "5d452a78c7a39b4e866be62398577d799d8a566813afc857c0ff871a3ae00b87",
+    ".github/workflows/lanes-gate.yml": "7f7aaa54c5e8a5c3c2f587fd765db25e1e8818a53f4dd4912a4b2743ed59f40c",
+    ".lanes/lanes": "eed9ed061eeb9a06876326c9f1a41868b5570407144c2d3755cc631408d50edc",
     "AGENTS.md": "33443b199c116b5aeb509570b469d07e9e5cac186d131d9916d9d59aaee63f8e",
     "_bmad/custom/rules.toml": "a8574e3bb0e3ec989b09abaae124a856da2822f9cc086dc95ef5eec6cddc6d58",
     ".gitattributes": "eb6bc4c27db162371e6788bb5685b46a2f0ff753b9ffa6b7ab42ba8fd94abb73",
