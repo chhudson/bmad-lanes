@@ -227,7 +227,9 @@ test("github pull request list: a landing claim whose pull request was closed ex
   fake.pulls[0]!.state = "closed";
   const b = await w.lane("agent-b");
 
-  assert.equal(claimOf(expectOk(await b.lanes("status"), "status"), T.totals)?.state, "expired");
+  const ended = claimOf(expectOk(await b.lanes("status"), "status"), T.totals);
+  assert.equal(ended?.state, "expired");
+  assert.ok(ended && !("conflicts" in ended), "a branch nobody is asked to merge is not tested against main");
   assert.ok(refsOf(expectOk(await b.lanes("ready"), "ready").ready).includes(T.totals), "2.1 is ready again");
   const taken = expectOk(await b.lanes("claim", T.totals), "claim");
   assert.match(taken.takeover?.from ?? "", /\/agent-a$/);

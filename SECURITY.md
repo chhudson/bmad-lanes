@@ -140,7 +140,10 @@ registry. What they tell Claude names only the claim fields this checkout confir
 is the one checked out, the initiative if this checkout's plan has it, and the ticket as a
 numeric BMAD ref. It never quotes the lane id or repeats a message. Claims come from the shared
 remote, which anyone with push access writes, and a well-formed name can still read as an
-instruction. `/lanes:start` runs only when you type it,
+instruction. When the lane's landed branch conflicts with main, the session-start hook gives the
+number of files and never their names, which whoever wrote the branch chose. `lanes status`
+and `lanes heartbeat` both print those names, so Claude reads them when it runs either. The Lanes
+section of `AGENTS.md` and `/lanes:status` tell it to take them as names only. `/lanes:start` runs only when you type it,
 since each lane draws on your Claude usage and works under your GitHub account. The skills
 pre-approve no command, so your permission settings decide what Claude may run from them; to let Claude run the
 project's `.lanes/lanes` without asking in a project you trust, allow `Bash(.lanes/lanes *)` in

@@ -53,7 +53,9 @@ steps. `lanes` in them is `.lanes/lanes`, the command `install` writes into your
    its last renewal, a person's after 8 hours. The next lane to claim a lapsed ticket takes it over,
    so an agent that crashed holds nothing up and nobody has to clear its claim by hand.
 4. Once the story is built, `lanes land` pushes the branch and opens its pull request, or marks a
-   draft one ready for review. While that pull request is open, the claim does not lapse.
+   draft one ready for review. While that pull request is open, the claim does not lapse. If another
+   merge makes it conflict with `main`, `lanes status` says so and names the files. Merge `main` into
+   the lane's branch, resolve the conflict, rerun the tests and land again.
 5. The ticket gate, a CI check that bmad-lanes installs, fails the pull request while a
    prerequisite has not merged, the story is not built, the lane no longer holds the claim, or the
    branch is behind `main`. Your project's own tests run beside it. You review and merge: the rule
@@ -104,6 +106,8 @@ beta$ .lanes/lanes claim 1.2
 ## What you need
 
 - git, Node 22.18 or later, and [uv](https://docs.astral.sh/uv/), which runs BMAD's `tickets.py`.
+  Telling whether a landed pull request conflicts with `main` takes git 2.41 or later. With an older
+  git the rest of lanes works, and `lanes status` says that it could not tell.
 - A BMAD 7 project that is installed (`npx bmad-method install`) and set up (say "bmad setup" in
   your coding agent), with `main` on the shared remote already.
 - GitHub. Claims, readiness, status and events use plain git and work against any single shared
@@ -180,16 +184,17 @@ guarded; the plugin saves steps.
 | `/lanes:start` | starts a lane in a new terminal (below) |
 | `/lanes:new-lane` | makes a lane's worktree |
 | `/lanes:ready` | lists the tickets ready to start, and which lanes hold the rest |
-| `/lanes:status` | shows every claim: which lane holds which ticket, and what waits to land |
+| `/lanes:status` | shows every claim, starting with the landed pull requests that conflict with `main`: which lane holds which ticket, and what waits to land |
 | `/lanes:claim` | claims a ticket for this lane |
 | `/lanes:land` | pushes the lane's branch and puts its pull request up for review |
 | `/lanes:release` | gives up this lane's claim, so another lane can take the ticket |
 | `/lanes:accounts` | sets up several Claude and GitHub accounts side by side (below) |
 
 `/lanes:setup`, `/lanes:start` and `/lanes:release` run only when you type them. At session start
-the plugin tells Claude which ticket the lane holds, and while Claude works it renews the claim in
-the background, at most once every 10 minutes. The skills pre-approve no command, so your permission
-settings decide what Claude may run. [plugin/README.md](plugin/README.md) has the rest.
+the plugin tells Claude which ticket the lane holds, and how to clear the conflict when the lane's
+landed pull request has one with `main`. While Claude works it renews the claim in the background, at
+most once every 10 minutes. The skills pre-approve no command, so your permission settings decide what
+Claude may run. [plugin/README.md](plugin/README.md) has the rest.
 
 ## Starting a lane
 
@@ -376,7 +381,7 @@ to its version; from 1.3.0, `.lanes/lanes --help` lists its verbs.
 | `heartbeat` | renews this lane's claim when renewal is due, and prints the lane's port |
 | `release` | gives the lane's ticket up |
 | `land` | pushes the branch, and opens its pull request or marks it ready for review |
-| `status` | lists every claim and the lane that holds it |
+| `status` | lists every claim and the lane that holds it, and says which landed pull requests conflict with `main` |
 | `events` | prints the history of every claim |
 | `gate` | runs the ticket gate on a branch, as CI does on a pull request |
 | `capabilities` | names the contract version and the verbs this provider supports |
@@ -385,6 +390,20 @@ Its exit codes: 0 done; 1 an error; 2 a verb this provider does not support; 3 r
 reason in `reason` (`held`, `not-ready`, `needs-human`, `lost`, `no-claim`, `gate` or `behind`); 4
 the shared remote could not be reached, in which case nothing changed.
 [src/contract.ts](src/contract.ts) is the specification.
+
+A claim whose pull request waits for review reads `landing`. On each of those `status` adds
+`conflicts`, and `heartbeat` does on the lane's own:
+
+| `conflicts` | What it means |
+|---|---|
+| a list of files | the branch conflicts with `main` in these |
+| `[]` | the branch merges into `main`, even when it is behind |
+| `null` | lanes could not tell: the branch is gone from the remote or could not be fetched, git is older than 2.41, or git found a conflict and named no file. Look at the pull request |
+
+The branch tested is the one on the remote. Like GitHub, the test ignores `.gitattributes`, so it can
+list `deferred-work.md`, which `install` has git merge by `union`; merging `main` in the lane then
+settles that file by itself. lanes sends no notice of a conflict: you see it when you run `status`,
+and Claude hears of it when a session starts in that lane.
 
 ## Limits and trust
 
@@ -432,7 +451,7 @@ npm test            # the first run installs BMAD 7.2.1, which needs the network
 npm run typecheck
 ```
 
-The tests need git, uv and Node 22.18 or later. They build their projects in temporary folders,
+The tests need git 2.41 or later, uv and Node 22.18 or later. They build their projects in temporary folders,
 with a bare repository as the shared remote, and none of them reaches GitHub. Node runs the
 TypeScript in `src/` directly, so `node src/cli.ts <verb>` (the `lanes` command) and
 `node src/bmad-lanes.ts <command>` try a change in a BMAD 7 project's git checkout without a build;

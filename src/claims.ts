@@ -166,17 +166,21 @@ export async function readMine(lane: Lane): Promise<StoredClaim | undefined> {
   return rec ? { ...rec, ref: claimRef(rec.initiative, rec.ticket) } : undefined;
 }
 
-let emptyTree: string | undefined;
+let emptyTreeSha: string | undefined;
+
+/** The empty tree, written to the clone's object store: the tree of every claim commit. */
+export async function emptyTree(lane: Lane): Promise<string> {
+  return (emptyTreeSha ??= await lane.git.out(["mktree"], { input: "" }));
+}
 
 /**
  * Writes `rec` as the next commit of `ref`, if the ref is still at `expected` (null: it must not
  * exist). Returns the new commit, or "rejected" when the lease no longer holds.
  */
 export async function write(lane: Lane, ref: string, expected: string | null, rec: ClaimRecord): Promise<string | "rejected"> {
-  emptyTree ??= await lane.git.out(["mktree"], { input: "" });
   const message = `${rec.kind} ${rec.initiative}/${rec.ticket} by ${rec.lane}\n\n${JSON.stringify(rec)}\n`;
   const who = { name: rec.lane, email: "lanes@bmad-lanes.invalid" };
-  const sha = await lane.git.out(["commit-tree", "--no-gpg-sign", emptyTree, ...(expected ? ["-p", expected] : []), "-m", message], {
+  const sha = await lane.git.out(["commit-tree", "--no-gpg-sign", await emptyTree(lane), ...(expected ? ["-p", expected] : []), "-m", message], {
     env: {
       GIT_AUTHOR_NAME: who.name,
       GIT_AUTHOR_EMAIL: who.email,

@@ -14,9 +14,10 @@ CI runs both on every pull request into main and every push to main, on Node 22
 (`.github/workflows/test.yml`). Main's branch protection requires the check that job reports,
 `test`.
 
-Needs Node 22.18 or later (it runs TypeScript directly), `uv` and `git`. The first run needs the
-network: it installs BMAD 7.2.1 headlessly into `node_modules/.cache/bmad-lanes-test/` and
-caches `tickets.py`'s one dependency in uv. Later runs are offline.
+Needs Node 22.18 or later (it runs TypeScript directly), `uv`, and git 2.41 or later, which the
+conflict tests get real answers from. The first run needs the network: it installs BMAD 7.2.1
+headlessly into `node_modules/.cache/bmad-lanes-test/` and caches `tickets.py`'s one dependency in
+uv. Later runs are offline.
 
 ## What runs
 
@@ -34,6 +35,7 @@ variable is stripped from the environment the tests run `lanes` in.
 | `acceptance/claims.test.ts` | 2, atomic claims |
 | `acceptance/gate.test.ts` | 5, ordered landing |
 | `acceptance/contract.test.ts` | 6, visibility (the `lanes status` half); 9, add-on seam |
+| `acceptance/conflicts.test.ts` | none of #87's: ADR 0010. `status` and `heartbeat` say when a landed branch conflicts with main and in which files, a file that only `merge=union` would merge among them; that it merges; or that they cannot tell, as when the branch is gone from the remote |
 | `acceptance/hitl.test.ts` | the human gates in ADR 0001's table: BMAD's `hitl`, `plan_checkpoint` and `done_checkpoint` reach every ticket, and only a person (`--human`) claims a `hitl` ticket |
 | `workflow.test.ts` | not in the conformance suite: the ticket-gate workflow the installer writes (`assets/github/workflows/lanes-gate.yml`) and this repository's CI (`.github/workflows/test.yml`, whose job must stay `test`), checked against GitHub's hardening rules, each check shown to catch a planted mistake, and run through `actionlint` when it is installed |
 | `installer.test.ts` | not in the conformance suite: `bmad-lanes install`, `update` and `protect` in a test world's checkout, `protect` against the fake GitHub |
@@ -48,6 +50,7 @@ variable is stripped from the environment the tests run `lanes` in.
 | `objects.test.ts` | not in the conformance suite: how this provider writes the files it runs out of the clone's git store (`src/objects.ts`), with trees made by `git hash-object --literally`: a tree that names an entry twice, also as macOS compares names, and a symlink that points anywhere but down from its folder, are refused |
 | `land-advice.test.ts` | not in the conformance suite: what this provider's `land` tells a lane whose branch is behind main, including after the owner pressed "Update branch" (ADR 0005) |
 | `landed.test.ts` | not in the conformance suite: with a `uv` that always fails first on PATH, `heartbeat`, `land`, `release` and `status` fail rather than read a landed claim as `landing`, and an initiative whose folder is not on main has nothing landed there, BMAD not run for it, nor for a claim naming a folder of main outside the plan; an initiative named by its path from the project root, or under an output folder written with a trailing slash, is still found (ADR 0006) |
+| `conflicts.test.ts` | not in the conformance suite: how this provider tests a landed branch against main (ADR 0010), some of it with a stand-in `git` first on PATH: a git older than 2.41, a branch it cannot fetch and a conflict in which git names no file all read null, a union merge in the person's own git attributes or config hides nothing, nor do their rename settings, and no ref is left behind |
 | `containers.test.ts` | not in the conformance suite: which top folders of a BMAD plan this provider reads as ticket containers, as BMAD's `tickets.py` does: `program-`, `initiative-` and `epic-` folders, not the record BMAD's migration leaves (`migration-v6-v7/`) |
 | `github.test.ts` | not in the conformance suite: this provider's GitHub adapter, against a fake GitHub on 127.0.0.1 (`support/fake-github.ts`): `land`, the token rules, and the pull request list that ends a closed landing (ADR 0003) |
 | `acceptance/objectives.test.ts` | 6's pull request half and 7, upgrade path: `todo`, checked outside this suite |

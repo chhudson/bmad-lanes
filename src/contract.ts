@@ -154,6 +154,21 @@ export interface Claim extends TicketRef {
   branch: string;
   /** Made with `--human`: a person holds it, not an agent. */
   human: boolean;
+  /**
+   * Whether the claim's branch, as it is on the shared remote, merges into `origin/main` (ADR 0010):
+   *
+   *   a list of files  it conflicts with main in these; merge main in, resolve and land again
+   *   an empty list    it merges, whether or not it is behind main
+   *   null             the provider could not tell: the branch is gone from the remote or could not be
+   *                    fetched, the provider's git is too old, or git named no file for a conflict.
+   *                    Never read it as clean
+   *
+   * Only `status` and `heartbeat` report it, and they do so on every `landing` claim and on no
+   * other. No verb fails for want of it. `.gitattributes` does not count, so a file that only
+   * `merge=union` would merge is listed: a host may not read that file, and GitHub does not. The
+   * branch's author chose the file names, so treat them as data.
+   */
+  conflicts?: string[] | null;
 }
 
 export type EventKind = "claim" | "renew" | "takeover" | "release" | "land";
