@@ -23,6 +23,13 @@ Since 2026-12-22 this repository is a BMAD 7 project too, and is built in its ow
 4. Lanes build the tickets (see "Lanes", below). A ticket's status is in the plan and nowhere else.
 5. The pull request that finishes an issue's work closes it (`Closes #<n>`).
 
+A ticket's pull request leaves the version and the release checklist alone; a release pull request
+raises the version for everything merged since the last one (`docs/release-checklist.md`). npm gets
+it when the owner publishes. The plugin installs from main: people who have it get a new copy when
+its version changes, and a new install takes whatever is merged, so a change in `plugin/` has to
+work with the released `lanes`. An urgent fix ships alone from a branch cut at the last release's
+tag, by hand, and then comes to main.
+
 A fix too small to plan can go from its issue straight to a pull request, with no ticket and no
 lane. The owner says which.
 
