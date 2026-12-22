@@ -25,6 +25,7 @@ Looking for the BMAD 6 and beads template? It is v0.x, on the
 - [Starting a lane](#starting-a-lane)
 - [Several accounts](#several-accounts)
 - [Holding a ticket back](#holding-a-ticket-back)
+- [How your project releases](#how-your-project-releases)
 - [Releasing several tickets at once](#releasing-several-tickets-at-once)
 - [Commands](#commands)
 - [Limits and trust](#limits-and-trust)
@@ -269,6 +270,58 @@ uv run _bmad/method/scripts/tickets.py mark <initiative> 2.1 blocked --blocked "
 command with `ready-for-dev` and no `--blocked`, and land that. Both are planning, so each goes in a
 pull request of its own that needs no claim, and the ticket gate asks only that it contain `main`.
 
+## How your project releases
+
+Lanes takes a ticket to `main` and stops there. How `main` reaches the people who use it is your
+project's own process, and it decides how to run lanes. Start with one question: what does a merge
+to `main` set off?
+
+| What a merge to `main` does | Such as | How to run lanes |
+|---|---|---|
+| It goes live, and that is fine | a web app, an internal service | As they come: each ticket ships when it merges. Keep unfinished work behind a feature flag |
+| Nothing, until you publish a version | an npm package, a command-line tool | Let tickets merge unreleased, and raise the version in a pull request of its own ([below](#releasing-several-tickets-at-once)) |
+| It ships, and users must not get it untested | a plugin marketplace that syncs from `main` | Keep two copies on `main`, stable and preview. Tickets change the preview, and a release copies it over stable |
+| Nothing: releases are cut from a branch | a mobile app, a scheduled release | Build on `main`. Cut the branch from it, make each fix on `main` too, and copy it to the branch by hand |
+| It is one of several versions you support | software installed at customers | Lanes build the newest version only. Patch the older ones on their branches by hand |
+
+With a stable and a preview copy:
+
+- Raise the preview's version once for each release candidate, not in every ticket. Two lanes that
+  each raise it claim the same number, so that rule keeps you to one lane at a time.
+- After a candidate goes out, change the version once more, to one that says it is in progress. The
+  tickets that land next share it, and a candidate's number then means that candidate and no other
+  build.
+- Decide how an urgent fix reaches the stable copy without everything in the preview, and let your
+  checks allow it.
+- Where the platform can follow a branch or a tag, two of those can do the work of two copies.
+
+Write the answer in your `AGENTS.md`, outside the section bmad-lanes owns, so that every lane knows
+what its merge sets off and who raises the version. `/lanes:setup` helps you find it.
+
+### A new project, or one that changes
+
+A project nobody uses yet has nobody to surprise, so don't settle this early. Take the first row for
+something you host and the second for something people install, and write in `AGENTS.md` that it is
+the starting point. Look again when one of these happens:
+
+- Somebody outside the project starts to rely on it.
+- A merge would change something under a person who did not expect it.
+- You need to fix what is released without shipping everything merged since.
+- Two versions have to be worked on at once.
+
+Lanes keeps no setting for any of this, so changing your mind changes your project and not
+bmad-lanes:
+
+1. Make the change in one pull request: the lines in `AGENTS.md`, any check on the version, and the
+   workflow that deploys or publishes. To start keeping a stable and a preview copy, make the stable
+   one from the last release, not from `main`.
+2. Merge it right after a release, when `main` holds the least unreleased work.
+3. Open lanes can carry on. Each has to merge `main` in before it lands, and gets the new rules then;
+   tell a lane whose ticket raises the version, or changes a folder that moved.
+
+The first four rows are cheap to move between. Supporting several versions is the one to put off,
+since lanes build only the newest.
+
 ## Releasing several tickets at once
 
 Every lane starts from `origin/main` and lands there, and no setting changes that. A ticket counts as
@@ -286,12 +339,15 @@ release a pull request of its own:
 
 Before a project works this way, find out what a merge to `main` sets off. A deploy workflow, or a
 plugin marketplace that syncs from `main`, may ship the unreleased changes under the old version
-number. Make it run on a tag or a new version instead. Where you can't, let only one lane at a time
-take a ticket that changes what ships. If CI demands a new version from every pull request that
+number. Make it run on a tag or a new version instead. Where you can't, keep a stable and a preview
+copy ([above](#how-your-project-releases)), or let only one lane at a time take a ticket that changes
+what ships. If CI demands a new version from every pull request that
 touches shipped files, two open lanes claim the same next number, so move that check to the release
 pull request.
 
-The cost is that `main` holds work nobody has released yet, and an urgent fix ships with all of it.
+The cost is that `main` holds work nobody has released yet, and an urgent fix made there ships with
+all of it. To ship the fix alone, make it by hand on a branch from the last release's tag, publish from
+that branch, and bring the fix to `main`.
 
 To see one ticket running before it merges, deploy its lane's branch to a preview environment, if
 your host has them. bmad-lanes takes no part in that.
@@ -331,9 +387,9 @@ the shared remote could not be reached, in which case nothing changed.
 ## Limits and trust
 
 - Lanes always start from `origin/main` and land on `main`. A project that gathers stories on an
-  epic branch before merging them cannot use lanes that way
-  ([#122](https://github.com/chhudson/bmad-lanes/issues/122)); the section above shows how to ship
-  several tickets as one build instead.
+  epic branch before merging them, or builds two versions of one product at once, cannot use lanes
+  that way ([#122](https://github.com/chhudson/bmad-lanes/issues/122) says when that would change).
+  "How your project releases", above, has what to do instead.
 - Claims coordinate lanes that cooperate. They do not authenticate anyone: a claim is a ref that
   anyone with push access to the repository can write, delete or forge. Everyone who can push is
   trusted, and your review and merge is the control.
