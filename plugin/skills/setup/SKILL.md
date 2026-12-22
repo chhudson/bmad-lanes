@@ -19,8 +19,8 @@ disable-model-invocation: true
 5. If the run warned that nothing in CI runs the project's tests, say so plainly: the gate checks
    the ticket, not the code. Offer to plan a ticket for a test workflow, held to the bar in the
    bmad-lanes README ("Setting up a project"), rather than writing one now.
-6. After an `install`, or when the project's `AGENTS.md` does not say how it releases, settle what a
-   merge to main sets off, since that decides how to run lanes. Look first: deploy and publish
+6. After an `install`, when the project's `AGENTS.md` does not say how it releases, or when the user
+   says that has changed, settle what a merge to main sets off, since that decides how to run lanes. Look first: deploy and publish
    workflows, a `.claude-plugin/marketplace.json`, `package.json`, a release guide, tags. Say what
    you found and which of these fits, and ask the user to confirm:
    - a merge goes live: tickets ship as they merge;
@@ -35,3 +35,7 @@ disable-model-invocation: true
    every pull request raise the version: it keeps the project to one lane at a time. Then offer to
    add three lines to `AGENTS.md`, outside the marked section: what a merge sets off, who raises the
    version and when, and how an urgent fix ships. Change no workflow or release script here.
+   If nobody uses the project yet, or the user does not know, do not press for an answer. Suggest the
+   first for something they host and the second for something people install, and write it down as the
+   starting point, to look at again when somebody outside the project starts to rely on it. If the
+   user is changing approach, the README's "A new project, or one that changes" has the steps.

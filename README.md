@@ -298,6 +298,30 @@ With a stable and a preview copy:
 Write the answer in your `AGENTS.md`, outside the section bmad-lanes owns, so that every lane knows
 what its merge sets off and who raises the version. `/lanes:setup` helps you find it.
 
+### A new project, or one that changes
+
+A project nobody uses yet has nobody to surprise, so don't settle this early. Take the first row for
+something you host and the second for something people install, and write in `AGENTS.md` that it is
+the starting point. Look again when one of these happens:
+
+- Somebody outside the project starts to rely on it.
+- A merge would change something under a person who did not expect it.
+- You need to fix what is released without shipping everything merged since.
+- Two versions have to be worked on at once.
+
+Lanes keeps no setting for any of this, so changing your mind changes your project and not
+bmad-lanes:
+
+1. Make the change in one pull request: the lines in `AGENTS.md`, any check on the version, and the
+   workflow that deploys or publishes. To start keeping a stable and a preview copy, make the stable
+   one from the last release, not from `main`.
+2. Merge it right after a release, when `main` holds the least unreleased work.
+3. Open lanes can carry on. Each has to merge `main` in before it lands, and gets the new rules then;
+   tell a lane whose ticket raises the version, or changes a folder that moved.
+
+The first four rows are cheap to move between. Supporting several versions is the one to put off,
+since lanes build only the newest.
+
 ## Releasing several tickets at once
 
 Every lane starts from `origin/main` and lands there, and no setting changes that. A ticket counts as
