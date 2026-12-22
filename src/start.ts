@@ -529,7 +529,10 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
     `CLAUDE_ENV_FILE=${envFile}`,
     `LANES_PORT=${port}`,
   ];
-  const prompt = o.loop ? "/bmad-agent-dev UNATTENDED" : o.human ? `/bmad-build ticket ${o.ticket}` : `/bmad-build-auto ticket ${o.ticket}`;
+  // BMAD looks a bare ref up in the active initiative first. Its build skill halts when that finds no
+  // ticket, or when the ref could name several.
+  const where = o.initiative ? ` (tickets.py find ${o.initiative} ${o.ticket})` : "";
+  const prompt = o.loop ? "/bmad-agent-dev UNATTENDED" : `/${o.human ? "bmad-build" : "bmad-build-auto"} ticket ${o.ticket}${where}`;
   const argv = [
     "env",
     ...vars,

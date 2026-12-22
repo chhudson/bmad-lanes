@@ -75,6 +75,10 @@ test("rules: the build skills and the dev agent resolve with the lanes instructi
   assert.doesNotMatch(autoFacts, /at the start of each step, run/, "and no longer asks for a renewal at every step");
 
   const build = surface(await resolve(o, "bmad-build"), "workflow");
+  // A ticket outside the active initiative, such as one in the backlog, is claimed where it was found.
+  for (const steps of [auto["activation_steps_append"], build["activation_steps_append"]]) {
+    assert.match(JSON.stringify(steps), /`--initiative <folder>` when `tickets\.py find` needed the ticket's folder/);
+  }
   // ADR 0006: test-first and the lane's port are the project's rules, for every build skill, not
   // habits of one person's own settings.
   for (const [skill, facts] of [["bmad-build-auto", autoFacts], ["bmad-build", JSON.stringify(build["persistent_facts"])]] as const) {
