@@ -10,7 +10,7 @@ overrides; beads is driven only through `bd --json`. Both upgrade independently.
 
 > **bmad-lanes replaces this template.** v0 gets fixes only. bmad-lanes builds on BMAD Method 7,
 > drops beads, and coordinates people and coding agents working in parallel lanes; its
-> [upgrade guide](https://github.com/chhudson/bmad-lanes/blob/bmad-lanes--v1.0.0/UPGRADING.md) moves a v0.5 project to it. v0's updater never moves a project to
+> [upgrade guide](https://github.com/chhudson/bmad-lanes/blob/main/UPGRADING.md) moves a v0.5 project to it. v0's updater never moves a project to
 > bmad-lanes by itself.
 
 ## Why both
@@ -96,8 +96,8 @@ beads. Nothing is committed until you commit.
 2. **Preview, then install**, from the repo root:
 
    ```bash
-   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.2/scripts/update_from_template.py --install --dry-run
-   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.2/scripts/update_from_template.py --install
+   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.3/scripts/update_from_template.py --install --dry-run
+   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.3/scripts/update_from_template.py --install
    ```
 
    In Claude Code's auto mode, type each line with a leading `!`. A file the repo doesn't have is
@@ -241,21 +241,21 @@ v0.3.0 on the way.
 2. **Preview, then run** from the project root:
 
    ```bash
-   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.2/scripts/update_from_template.py --dry-run
-   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.2/scripts/update_from_template.py
+   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.3/scripts/update_from_template.py --dry-run
+   uv run https://raw.githubusercontent.com/chhudson/bmad-beads-template/v0.5.3/scripts/update_from_template.py
    ```
 
    In Claude Code's auto mode, Claude can't run a script from a URL itself. Type each line with a
    leading `!` so it runs in the session.
 
    The first line of output names the release it thinks the project came from, e.g.
-   `template: v0.2.0 → v0.5.2 (base guessed: …)`. If a file your team never edited comes up as a
+   `template: v0.2.0 → v0.5.3 (base guessed: …)`. If a file your team never edited comes up as a
    conflict, that guess is probably wrong: run `bash .template-update/<timestamp>/undo.sh`, then
    run again with `--base <tag or commit>`.
 3. **Resolve any conflicts** with `/update-template`, which the run has just added (restart Claude
    Code if it doesn't appear). It keeps both your changes and the template's, then runs the tests
    and `doctor`. No conflicts: skip this step.
-4. **Do the manual steps** the run prints from `UPGRADING.md`. For v0.2.0 → v0.5.2:
+4. **Do the manual steps** the run prints from `UPGRADING.md`. For v0.2.0 → v0.5.3:
    - bd 1.3 or newer is required: `brew upgrade beads`.
    - Re-pour any planning molecule created before v0.3.0, or close its remaining steps by hand.
    - In `CLAUDE.md`, replace the line "Read `AGENTS.md` first — …" with `@AGENTS.md`.
