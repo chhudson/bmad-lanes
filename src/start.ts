@@ -3,7 +3,8 @@
  * command, which claims in the shell before any session opens, so a refusal stays here.
  *
  * In order: read the bmad-lanes version origin/main pins; read the Claude and GitHub accounts the
- * lane will run as, and stop if Claude is not signed in; find the lane's worktree, or make it;
+ * lane will run as, and stop if Claude is not signed in; settle the Herdr space, asking a person
+ * who is there to answer (ADR 0009); find the lane's worktree, or make it;
  * refuse a lane that holds a claim on another ticket, held or landing; claim; then open the
  * session in the chosen terminal, under the lane policy. Every `lanes` call runs the pinned
  * version through npx, never the lane's own `.lanes/lanes`: a lane left on an old ticket's branch
@@ -19,6 +20,7 @@ import type { Claim, ClaimOutput, HeartbeatOutput, StatusOutput } from "./contra
 import { EXIT } from "./contract.ts";
 import { Failed } from "./errors.ts";
 import { Git } from "./git.ts";
+import { chooseSpace, type Ask, type Space } from "./herdr.ts";
 import { MANIFEST, WORKTREES } from "./install.ts";
 import { laneIdFor, portFor } from "./lane.ts";
 import { VERSION } from "./package-info.ts";
@@ -67,12 +69,16 @@ export interface StartOptions {
   human: boolean;
   /** `--terminal`; else LANES_TERMINAL; else `none`. */
   terminal: string | undefined;
+  /** `--space`: the Herdr space to open in, by name or id; else the one start ran in (ADR 0009). */
+  space: string | undefined;
   /** `--model`; else LANES_MODEL; else Claude Code picks, as in any session. */
   model: string | undefined;
   initiative: string | undefined;
   dryRun: boolean;
   /** Prints one line of progress as it happens, so a person sees the accounts before the claim. */
   say: (line: string) => void;
+  /** Asks the person at the terminal; undefined when nobody is there to answer. */
+  ask: Ask | undefined;
 }
 
 export interface Accounts {
@@ -94,6 +100,8 @@ export interface StartResult {
   version: string | null;
   worktree: { path: string; made: boolean } | null;
   accounts: Accounts | null;
+  /** The Herdr space the session opens in; null for another terminal, or when Herdr picks. */
+  space: Space | null;
   port: number | null;
   claim: Claim | null;
   session: { name: string; argv: string[]; line: string } | null;
@@ -362,6 +370,7 @@ function check(o: StartOptions): { kind: TerminalKind; chosen: boolean; model: s
   const named = o.terminal ?? (process.env["LANES_TERMINAL"]?.trim() || undefined);
   const kind = named ?? "none";
   if (!isTerminalKind(kind)) throw new Failed("error", `unknown terminal "${kind}": expected one of ${TERMINALS.join(", ")}`);
+  if (o.space !== undefined && kind !== "herdr") throw new Failed("error", `--space names a Herdr space, so it goes with --terminal herdr, not ${kind}`);
   const model = o.model ?? (process.env["LANES_MODEL"]?.trim() || null);
   if (model !== null && !MODEL.test(model)) {
     throw new Failed("error", `"${model}" is not a model's name, such as opus (from ${o.model === undefined ? "LANES_MODEL" : "--model"})`);
@@ -389,6 +398,7 @@ export async function start(cwd: string, o: StartOptions): Promise<StartResult> 
     version: null,
     worktree: null,
     accounts: null,
+    space: null,
     port: null,
     claim: null,
     session: null,
@@ -442,6 +452,10 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
     const where = accounts.claude.configDir ? `CLAUDE_CONFIG_DIR=${accounts.claude.configDir}` : "the default Claude folder";
     throw new Failed("error", `Claude Code is not signed in for ${where}, so the lane's session could not build: sign in there with claude auth login, then start again. Nothing was claimed`);
   }
+
+  // Before the worktree and the claim, so that a person who stops here leaves nothing behind, and no
+  // claim runs out while they choose.
+  if (kind === "herdr") r.space = await chooseSpace(root, { want: o.space, ask: o.dryRun ? undefined : o.ask, say: o.say });
 
   const gitDir = await git.out(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   if (real(gitDir) !== real(above)) throw new Failed("error", `${root} is not a main checkout: its git folder is ${gitDir}. Run start in the main checkout`);
@@ -539,7 +553,7 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
     r.ok = true;
     return r;
   }
-  const opened = await openTerminal(kind, session);
+  const opened = await openTerminal(kind, session, r.space);
   r.terminal = opened;
   if (kind !== "none" && !opened.opened) {
     o.say(`  run it yourself: ${byHand(session)}`);

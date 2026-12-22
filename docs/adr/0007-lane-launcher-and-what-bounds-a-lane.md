@@ -1,6 +1,6 @@
 # ADR 0007: a lane launcher, `bmad-lanes start`, and what bounds a lane
 
-- Status: accepted (2026-12-16)
+- Status: accepted (2026-12-16); amended by [ADR 0009](0009-a-herdr-lane-opens-where-start-ran.md)
 - Amends: ADR 0001, "Lanes" (a person starts a lane with one command, which claims before any
   session opens); ADR 0006, "Alternatives considered" (the lane's port as an environment variable,
   which ADR 0006 deferred to a launcher)
