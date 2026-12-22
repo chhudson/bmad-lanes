@@ -26,7 +26,8 @@ disable-model-invocation: true
    - Exit 3: refused, and nothing was opened. Another lane holds the ticket (`held`), its
      prerequisites have not landed or its plan marks it blocked (`not-ready`), a person must do part of it (`needs-human`: start
      it with `--human`), or this lane holds another ticket, which the message names. Suggest
-     `/lanes:ready`, or another lane name.
+     `/lanes:ready`, or another lane name. If the message says the lane already has a Claude Code
+     session, pass on where it is, and leave it to the user to go back to it or close it.
    - Exit 4: the shared remote cannot be reached; nothing was claimed or opened.
    - Exit 1: report the message. If the terminal could not be opened, the claim is held: give the
      command it printed, to run by hand. If Claude Code is not signed in for that configuration

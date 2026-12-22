@@ -1,6 +1,6 @@
 # ADR 0011: `start` opens one session in a lane
 
-- Status: proposed (2026-12-22)
+- Status: accepted (2026-12-22)
 - Amends: ADR 0007, "`bmad-lanes start`" (step 3: running `start` again reopens the session)
 - Evidence: #153, from the field test of 2026-12-22 (UTC); Claude Code's documentation, and probes with
   Claude Code 2.1.354 on macOS, both the same day

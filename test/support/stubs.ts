@@ -4,8 +4,9 @@
  * shared log, in order: the tool, its arguments, its folder and its environment. What a stub
  * prints and how it exits comes from a behaviour file the test can change between runs.
  *
- *   claude     `auth status --json` answers for the CLAUDE_CONFIG_DIR it sees; `--bg` prints an id;
- *              anything else is a session, recorded and ended
+ *   claude     `auth status --json` answers for the CLAUDE_CONFIG_DIR it sees, and so does
+ *              `agents --json`, with the sessions running there; `--bg` prints an id; anything else
+ *              is a session, recorded and ended
  *   gh         `auth status --json hosts` answers for the GH_CONFIG_DIR it sees
  *   npx        records the package it was asked for, then runs the lanes under test, given as
  *              `-- lanes <args>` or `-- sh -c <script> sh <folder> <args>` with `lanes` on PATH
@@ -46,11 +47,28 @@ export interface HerdrSpace {
   tabs: Array<{ id: string; name: string; active: boolean; settled: boolean; terminals: Array<{ terminal: string }> }>;
 }
 
+/** A running session, as `claude agents --json` prints it (Claude Code 2.1.354). */
+export interface ClaudeSession {
+  cwd: string;
+  kind: "interactive" | "background";
+  startedAt: number;
+  sessionId: string;
+  name: string;
+  /** Of a session whose process runs. */
+  pid?: number;
+  status?: string;
+  /** Of a background session. */
+  id?: string;
+  state?: string;
+}
+
 export interface Behaviour {
   /** The spaces in the Herdr window. */
   spaces: HerdrSpace[];
   /** Keyed by CLAUDE_CONFIG_DIR, or "" when it is unset. A folder not listed is signed out. */
   claude: Record<string, ClaudeAccount>;
+  /** The running sessions, keyed as `claude` is; or a string, printed as it is with exit code 1. */
+  agents: Record<string, ClaudeSession[] | string>;
   /** Keyed by GH_CONFIG_DIR, or "" when it is unset: the active login on github.com, or null. */
   gh: Record<string, string | null>;
   /** Exit codes, by tool; tmux by subcommand, such as `has-session`. Default 0. */
@@ -84,6 +102,12 @@ if (tool === "claude" && argv[0] === "auth" && argv[1] === "status") {
   if (a.loggedIn) Object.assign(out, { email: a.email ?? null, orgName: a.orgName ?? null });
   process.stdout.write(JSON.stringify(out) + "\n");
   process.exit(a.loggedIn ? 0 : 1);
+}
+if (tool === "claude" && argv[0] === "agents" && argv[1] === "--json") {
+  const running = b.agents[process.env.CLAUDE_CONFIG_DIR ?? ""] ?? [];
+  if (typeof running === "string") { process.stderr.write(running); process.exit(1); }
+  process.stdout.write(JSON.stringify(running, null, 2) + "\n");
+  process.exit(0);
 }
 if (tool === "claude" && argv.includes("--bg")) {
   process.stdout.write("Started background session lanes-stub-1\n");
@@ -127,7 +151,7 @@ export class Stubs {
     this.bin = join(dir, "bin");
     this.behaviourFile = join(dir, "behaviour.json");
     this.logFile = join(dir, "calls.jsonl");
-    this.behaviour = { spaces: [], claude: { "": { loggedIn: true, email: "lane-tester@example.invalid" } }, gh: { "": "lane-tester" }, exit: {}, stderr: {}, lanes: lanesCommand() };
+    this.behaviour = { spaces: [], claude: { "": { loggedIn: true, email: "lane-tester@example.invalid" } }, agents: {}, gh: { "": "lane-tester" }, exit: {}, stderr: {}, lanes: lanesCommand() };
   }
 
   static async create(dir: string): Promise<Stubs> {
