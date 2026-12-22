@@ -312,6 +312,20 @@ owner's to do; agents prepare and report.
     capabilities` listed contract 1's nine verbs, and `lanes --help` exited 0. Its GitHub release,
     "bmad-lanes 1.5.1", has been marked Latest since 04:04 UTC.
 
+    Done for 1.5.2 on 2026-12-22 (UTC), carrying one fix (#155, for #153): `start` opens no second
+    session in a lane that has one running (ADR 0011). #156 held the version; its squash merge,
+    06634cd, at 06:10 UTC, is the release commit, and its tree is that of the head CI tested. The owner
+    had an agent merge both, each once its checks had passed. Step 7 changed nothing. On that tree the
+    suite ran 204 tests, 202 passing, none failing, 2 todo; the typecheck passed, and so did CI's push
+    run on main (run 50987741116) on its first attempt. `bmad-lanes--v1.5.2` and `lanes--v1.5.2` are
+    annotated tags on 06634cd, made at 06:10 UTC. The owner ran the publish. 1.5.2 was published at
+    11:57:18 UTC, two minutes after npm took the upload, with `gitHead` 06634cd and 59 files, as
+    `latest`; its shasum is that of a build from 06634cd. Installed the way the gate installs it,
+    `bmad-lanes --version` printed 1.5.2, `lanes capabilities` listed contract 1's nine verbs, and
+    `lanes --help` exited 0. In lanes-todo, dry runs of the published `start` refused a lane with a
+    Claude Code session open and passed once it was closed. Its GitHub release, "bmad-lanes 1.5.2", has
+    been marked Latest since 11:57 UTC.
+
 ## After the first release
 
 11. Release v0.5.2 on the `v0` branch (ADR 0004). Its release commit is prepared on the local branch
