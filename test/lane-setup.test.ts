@@ -137,3 +137,16 @@ test("pre-push guard: a pre-push hook bmad-lanes did not write is left alone, wi
   assert.ok((custom.json["notes"] as string[]).some((n) => n.includes("core.hooksPath") || n.includes(".husky")), JSON.stringify(custom.json["notes"]));
   assert.equal(existsSync(join(w.owner.dir, ".husky", "pre-push")), false, "hooks kept elsewhere are not touched");
 });
+
+test("start and lane: a project without bmad-lanes on main is named, for the person who is in the wrong one", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  for (const args of [["start", "a", T.totals, "--terminal", "none"], ["lane", "a"]]) {
+    const r = await run(process.execPath, [join(REPO_ROOT, "src", "bmad-lanes.ts"), ...args, "--json"], { cwd: w.owner.dir, env: w.env });
+    assert.equal(r.code, 1, r.stdout + r.stderr);
+    const { message } = JSON.parse(r.stdout) as { message: string };
+    assert.match(message, /bmad-lanes is not on origin\/main yet/);
+    assert.ok(message.includes(realpathSync(w.owner.dir)), message);
+    assert.match(message, /another project/);
+  }
+});

@@ -108,7 +108,8 @@ test("claim: a ticket's first claim works where git speaks another language (#10
   const a = await w.lane("agent-a");
   // lanes tells "origin has no such branch" from a failure by git's English words. Apple's git and
   // many CI images carry no translations, so this git stands in for one that does: it says those
-  // words in German, as git's po/de.po has them, unless it is asked for the C locale.
+  // words in German, as git's po/de.po has them, unless it is asked for the C locale. It keeps its
+  // notes beside itself: macOS's mktemp ignores TMPDIR, and a lane's sandbox refuses it.
   const real = (await a.git("--exec-path")).trim();
   const bin = join(w.root, "translated");
   await mkdir(bin);
@@ -116,7 +117,7 @@ test("claim: a ticket's first claim works where git speaks another language (#10
     join(bin, "git"),
     `#!/bin/sh
 if [ "$LC_ALL" = C ]; then exec "${real}/git" "$@"; fi
-err=$(mktemp)
+err="${bin}/said.$$"
 "${real}/git" "$@" 2>"$err"
 code=$?
 sed "s/couldn't find remote ref \\(.*\\)/Konnte Remote-Referenz \\1 nicht finden./" "$err" >&2

@@ -233,7 +233,10 @@ export async function claim(
       attempt--;
       continue;
     }
-    const renewing = cur !== undefined && v?.state === "held" && cur.lane === lane.id;
+    // The lane's own claim by its id, or because this worktree wrote it: the id has the machine's
+    // name in it, which macOS can take from the network, so it may have changed since.
+    const own = cur !== undefined && (cur.lane === lane.id || cur.sha === (await readMine(lane))?.sha);
+    const renewing = own && v?.state === "held";
     if (isLive(v) && !renewing) throw new Refused("held", `${initiative} ${ticket} is held by ${v.lane}`, { holder: v });
     if (!isReady && !renewing) {
       const lift = row.held ? "; a pull request that sets its status back to draft or ready-for-dev lifts the hold, and needs no claim" : "";
@@ -243,7 +246,7 @@ export async function claim(
     if (row.hitl && !opts.human) {
       throw new Refused("needs-human", `${ticket} is marked hitl: a person does part of the work, so a person claims it, with --human`);
     }
-    const takeover = cur && v?.state === "expired" && cur.lane !== lane.id ? { from: cur.lane, generation: cur.generation } : null;
+    const takeover = cur && v?.state === "expired" && !own ? { from: cur.lane, generation: cur.generation } : null;
     const taken = new Set(all.filter((c) => c.lane !== lane.id && isLive(view(c, false, now))).map((c) => c.port));
     const rec: ClaimRecord = {
       lanes: 1,
