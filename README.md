@@ -225,8 +225,9 @@ Herdr Core, may control iTerm or Terminal, and `start` waits for your answer. Wh
 switch for it is off in System Settings › Privacy & Security › Automation, `start` stops at once and
 says so.
 
-`--model <name>`, else `LANES_MODEL`, picks the model the session opens on, by the names
-`claude --model` takes, such as `opus`. With neither, Claude Code picks as it does in any session.
+From 1.4.0, `--model <name>`, else `LANES_MODEL`, picks the model the session opens on, by the
+names `claude --model` takes, such as `opus`. With neither, Claude Code picks as it does in any
+session.
 
 The session gets the lane's port in `LANES_PORT` and runs under the lane policy, Claude Code's
 sandbox with the settings [SECURITY.md](SECURITY.md#what-bounds-a-lane) lists. There a command that
