@@ -319,8 +319,7 @@ owner's to do; agents prepare and report.
     suite ran 204 tests, 202 passing, none failing, 2 todo; the typecheck passed, and so did CI's push
     run on main (run 50987741116) on its first attempt. `bmad-lanes--v1.5.2` and `lanes--v1.5.2` are
     annotated tags on 06634cd, made at 06:10 UTC. The owner ran the publish. 1.5.2 was published at
-    11:57:18 UTC, two minutes after npm took the upload, with `gitHead` 06634cd and 59 files, as
-    `latest`; its shasum is that of a build from 06634cd. Installed the way the gate installs it,
+    11:57:18 UTC, with `gitHead` 06634cd and 59 files, as `latest`; its shasum is that of a build from 06634cd. Installed the way the gate installs it,
     `bmad-lanes --version` printed 1.5.2, `lanes capabilities` listed contract 1's nine verbs, and
     `lanes --help` exited 0. In lanes-todo, dry runs of the published `start` refused a lane with a
     Claude Code session open and passed once it was closed. Its GitHub release, "bmad-lanes 1.5.2", has
