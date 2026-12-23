@@ -104,8 +104,11 @@ herself and records each as a `Ruling:`. Count again on a round of four lanes fi
 - When one pull request merges, the others fall behind main. `watch` does not wake for that: every lane
   would run its tests again after every merge. The owner presses "Update branch", in `next`'s order.
 - `next` sees the sessions of one Claude account, the one it runs under, as `start` does.
-- Not measured: a background command waking a session in a lane that `start` opened, in its sandbox. If it
-  does not, `watch` is dropped and `next` carries the news alone.
+- Measured in a real lane on 2026-12-23, after this was accepted, with Claude Code 2.1.357 on macOS: in a
+  lane that `start` opened, in its sandbox, a 90-second background command ended while the session was
+  idle. The session woke in the same second and answered, with nobody typing. Not measured: a wait of
+  hours, and a background command that asks GitHub. If either fails, `watch` is dropped and `next`
+  carries the news alone.
 
 ## Alternatives considered
 

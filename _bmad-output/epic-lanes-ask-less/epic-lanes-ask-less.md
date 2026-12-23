@@ -6,6 +6,7 @@ invariants: ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
 sources: ["docs/adr/0013-a-landed-lane-looks-after-itself.md"]
 companions: []
 after: []
+status: in-progress
 refined: true
 risk: high
 ---
@@ -74,7 +75,7 @@ A person running four lanes types only the answers and approvals that are theirs
 
 **A landed lane watches its pull request**
 
-- **REQ-31 — Measured first:** IF an idle session in a lane that `start` opened does not wake within two minutes of its background command ending, THEN the builder shall record that result without changing code.
+- **REQ-31 — From the sandbox:** WHILE it runs as a background command in a lane that `start` opened, `lanes watch` shall reach origin and the host.
 - **REQ-32 — Merged:** WHEN the ticket of the lane's last claim is built on `origin/main`, also when it was before the call, `lanes watch` shall exit 0 with the news `merged`.
 - **REQ-33 — Closed:** WHEN the claim's pull request is no longer open and its ticket, read again from `origin/main`, is not built there, `lanes watch` shall exit 0 with the news `closed`.
 - **REQ-34 — Failed check:** WHEN a check on the pull request's newest commit has failed, timed out or could not start, `lanes watch` shall exit 0 with the news `checks-failed` and the names of those checks.
@@ -156,6 +157,7 @@ REQ-71 is the owner's, after the release: see Notes.
 
 - Decision: 2026-12-23, the owner accepted ADR 0013, with the lane's own fixes to its pull request and the review inside the build.
 - Decision: 2026-12-23, build order. Story 1 comes first by the owner's choice and shares no code with story 2, so two lanes can start at once. Story 3 follows 2 because both change the developer agent's rules, and 1 because the agent hands out its command. Story 4 follows 1 and 3 because it uses the check for a finished lane and the list of pull requests.
+- Decision: 2026-12-23, story 3 no longer needs a person. The wake was measured in a real lane before the story started (ADR 0013), so REQ-31 now asks for what is still open: that the command reaches origin and the host from there.
 - Parked: REQ-71, OKR-1 — the count belongs to no story. It needs a release and a round of real lanes, and the owner runs both.
 - Parked: caches left by lanes that are already gone. Story 1 removes a lane's cache with the lane; old ones can be deleted by hand from `~/.cache/bmad-lanes/lanes`.
 - The release that carries this epic is a minor one: it adds two commands and a verb, and changes none.
