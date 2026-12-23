@@ -1,6 +1,6 @@
 # ADR 0013: a landed lane looks after itself, and one command says what needs a person
 
-- Status: proposed (2026-12-23)
+- Status: accepted (2026-12-23)
 - Amends: ADR 0002, the contract (a verb, `watch`); ADR 0010, "Nothing happens by itself"; ADR 0001
   (the host adapter gains an operation)
 - Evidence: #159; Claude Code's and GitHub's documentation, and probes on macOS with Claude Code
