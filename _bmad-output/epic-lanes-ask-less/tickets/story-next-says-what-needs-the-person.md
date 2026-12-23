@@ -91,3 +91,4 @@ Verify: in a scratch project with a finished lane and an open one, run `node src
 - A session that `start --loop` opened has moved on from the tickets it landed, so a failed check on one of those is nobody's work until a person picks it up.
 - The README says where to look when several lanes run.
 - close(cwd, { lane, dryRun: true }) in src/close.ts says for each lane why it is not finished, by typed reasons (session-open among them); host.openBranches carries each open pull request's address (ticket 1).
+- host.openPulls(lane, branch?) in src/host.ts lists the open pull requests with draft, head, checks (passed, skipped, failed, cancelled, pending; the newest run of each) and allChecks, and throws a Failed that says why when the host cannot (ticket 3).

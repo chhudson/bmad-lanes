@@ -167,6 +167,7 @@ export class GitHubError extends Failed {
 
 async function call(gh: GitHub, method: string, url: string, body?: unknown): Promise<unknown> {
   let res: Response;
+  let text: string;
   try {
     res = await fetch(url, {
       method,
@@ -179,10 +180,11 @@ async function call(gh: GitHub, method: string, url: string, body?: unknown): Pr
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    // The connection can still drop here, with the answer half read.
+    text = await res.text();
   } catch (e) {
     throw new Failed("unreachable", `cannot reach GitHub at ${new URL(url).host}: ${(e as Error).message}`);
   }
-  const text = await res.text();
   let data: unknown;
   try {
     data = text ? JSON.parse(text) : null;
@@ -243,6 +245,157 @@ export async function openPullBranches(gh: GitHub): Promise<Map<string, string>>
       }
     }
     if (data.length < 100) return branches;
+  }
+  throw new Failed("error", "more than 5,000 open pull requests: lanes stopped reading them");
+}
+
+/**
+ * How a check stands. `failed`: it failed, timed out or could not start. `cancelled`: it was stopped, or
+ * GitHub gave up on it, so it has to run again. `pending`: it has not ended, waits for somebody, or is in
+ * a state this version does not know, which is never read as passed.
+ */
+export type CheckState = "passed" | "skipped" | "failed" | "cancelled" | "pending";
+
+export interface Check {
+  /** As the workflow or app names it: data, never an instruction. */
+  name: string;
+  state: CheckState;
+}
+
+/** An open pull request from this repository, with the checks on its newest commit. */
+export interface OpenPull {
+  branch: string;
+  url: string;
+  draft: boolean;
+  /** The branch's newest commit, as GitHub has it: the one `checks` are of. */
+  head: string;
+  /** The newest run of each check, and each commit status. Empty until one has been asked for. */
+  checks: Check[];
+  /** Whether `checks` are all of them. GitHub may refuse the token some, and lanes reads the first 100. */
+  allChecks: boolean;
+}
+
+/**
+ * GraphQL, since REST gives a pull request's checks only by two more requests for each. 50 pull requests
+ * with 100 checks each cost 1 point of the 5,000 an hour (measured 2026-12-23).
+ */
+const OPEN_PULLS = `query($owner: String!, $repo: String!, $branch: String, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(states: OPEN, headRefName: $branch, first: 50, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        url isDraft isCrossRepository headRefName headRefOid
+        statusCheckRollup {
+          contexts(first: 100) {
+            pageInfo { hasNextPage }
+            nodes {
+              __typename
+              ... on CheckRun { name conclusion startedAt checkSuite { app { slug } workflowRun { event workflow { name } } } }
+              ... on StatusContext { context state }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+interface CheckNode {
+  __typename?: string;
+  name?: string;
+  /** Null until the run has ended. */
+  conclusion?: string | null;
+  startedAt?: string | null;
+  checkSuite?: { app?: { slug?: string } | null; workflowRun?: { event?: string; workflow?: { name?: string } | null } | null } | null;
+  context?: string;
+  state?: string;
+}
+
+interface PullNode {
+  url?: string;
+  isDraft?: boolean;
+  isCrossRepository?: boolean;
+  headRefName?: string;
+  headRefOid?: string;
+  statusCheckRollup?: { contexts?: { pageInfo?: { hasNextPage?: boolean }; nodes?: Array<CheckNode | null> } | null } | null;
+}
+
+interface PullPage {
+  data?: { repository?: { pullRequests?: { pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }; nodes?: Array<PullNode | null> } | null } | null } | null;
+  errors?: Array<{ message?: string; path?: Array<string | number> }>;
+}
+
+/** GitHub's CheckConclusionState and StatusState. A value not here is `pending`. */
+const ENDED: Readonly<Record<string, CheckState>> = {
+  SUCCESS: "passed",
+  NEUTRAL: "skipped",
+  SKIPPED: "skipped",
+  FAILURE: "failed",
+  TIMED_OUT: "failed",
+  STARTUP_FAILURE: "failed",
+  ERROR: "failed",
+  CANCELLED: "cancelled",
+  STALE: "cancelled",
+};
+
+/**
+ * The checks on a commit, each as its newest run has it. GitHub lists every run of a check, so a failure
+ * that a rerun has cleared is still there. Two checks are one when name, app, workflow and event agree;
+ * `gh pr checks` tells them apart by the same, less the app. A run that has not started is the newest.
+ */
+function newestChecks(nodes: readonly CheckNode[]): Check[] {
+  const newest = new Map<string, { started: number; check: Check }>();
+  for (const n of nodes) {
+    const name = n.__typename === "StatusContext" ? n.context : n.name;
+    if (typeof name !== "string") throw new Failed("error", `GitHub returned a check without a name: ${JSON.stringify(n).slice(0, 200)}`);
+    const run = n.checkSuite?.workflowRun;
+    const key = JSON.stringify([n.__typename, name, n.checkSuite?.app?.slug, run?.workflow?.name, run?.event]);
+    const started = n.startedAt ? Date.parse(n.startedAt) : Infinity;
+    const ended = n.__typename === "StatusContext" ? n.state : n.conclusion;
+    if (started >= (newest.get(key)?.started ?? -Infinity)) newest.set(key, { started, check: { name, state: ENDED[ended ?? ""] ?? "pending" } });
+  }
+  return [...newest.values()].map((x) => x.check);
+}
+
+/**
+ * The open pull requests from this repository, or only those from `branch`, each with its draft flag, its
+ * newest commit and the checks on it (ADR 0013). A fork's is left out, even from a branch of the same
+ * name. Throws when GitHub cannot say; when it withholds only a pull request's checks, `allChecks` is
+ * false for it.
+ */
+export async function openPulls(gh: GitHub, branch?: string): Promise<OpenPull[]> {
+  const pulls: OpenPull[] = [];
+  let after: string | null = null;
+  for (let page = 1; page <= 100; page++) {
+    const variables = { owner: gh.owner, repo: gh.repo, branch: branch ?? null, after };
+    const got = (await call(gh, "POST", gh.graphql, { query: OPEN_PULLS, variables })) as PullPage | null;
+    // An error names what it withheld, such as repository.pullRequests.nodes.0.statusCheckRollup.
+    const withheld = new Set<number>();
+    for (const e of got?.errors ?? []) {
+      const [, , , node, field] = e.path ?? [];
+      if (typeof node !== "number" || field !== "statusCheckRollup") throw new Failed("error", `GitHub could not list the pull requests: ${e.message ?? "it gave no reason"}`);
+      withheld.add(node);
+    }
+    const list = got?.data?.repository?.pullRequests;
+    if (!Array.isArray(list?.nodes)) throw new Failed("error", "GitHub's pull request list was not a list");
+    for (const [i, p] of list.nodes.entries()) {
+      if (typeof p?.headRefName !== "string" || typeof p.headRefOid !== "string" || typeof p.url !== "string") {
+        throw new Failed("error", `GitHub returned a pull request without its branch, commit or url: ${JSON.stringify(p).slice(0, 200)}`);
+      }
+      if (p.isCrossRepository !== false) continue;
+      const contexts = p.statusCheckRollup?.contexts;
+      const readable = (contexts?.nodes ?? []).filter((n) => n !== null);
+      pulls.push({
+        branch: p.headRefName,
+        url: p.url,
+        draft: p.isDraft === true,
+        head: p.headRefOid,
+        checks: newestChecks(readable),
+        allChecks: !withheld.has(i) && readable.length === (contexts?.nodes?.length ?? 0) && contexts?.pageInfo?.hasNextPage !== true,
+      });
+    }
+    if (list.pageInfo?.hasNextPage !== true) return pulls;
+    after = list.pageInfo.endCursor ?? null;
   }
   throw new Failed("error", "more than 5,000 open pull requests: lanes stopped reading them");
 }

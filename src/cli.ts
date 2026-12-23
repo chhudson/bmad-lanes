@@ -11,6 +11,7 @@ import { CONTRACT_VERSION, EXIT, VERBS, type ExitCode, type Failure, type Output
 import { Failed, Refused } from "./errors.ts";
 import { VERSION } from "./package-info.ts";
 import * as verbs from "./verbs.ts";
+import { watch } from "./watch.ts";
 
 const HELP = `lanes, from bmad-lanes ${VERSION}: claims, readiness and landing for a BMAD 7 lane (contract ${CONTRACT_VERSION})
 
@@ -26,13 +27,15 @@ usage: lanes <verb> [options]
                      renew this lane's claim when renewal is due, and print the lane's port
   release            give this lane's ticket up
   land               push the lane's branch, and open its pull request or mark it ready
+  watch              wait for news of this lane's landed pull request (merged, closed, a failed
+                     check, a conflict with main), print it and exit
   status             every claim, and the lane that holds it
   events             the history of every claim
   gate      --branch <name> [--base <name>]
                      the ticket gate on a branch, as CI runs it on a pull request
   capabilities       the contract version and the verbs this provider supports
 
-claim, heartbeat, release and land act for the lane whose worktree they run in. Every verb
+claim, heartbeat, release, land and watch act for the lane whose worktree they run in. Every verb
 prints one JSON object. Exit codes: 0 done, 1 error, 2 verb not supported, 3 refused (the
 reason is in "reason"), 4 the shared remote could not be reached, and nothing changed.
 
@@ -81,6 +84,9 @@ async function dispatch(verb: Verb, argv: string[]): Promise<Output> {
     case "land":
       none();
       return verbs.land(cwd);
+    case "watch":
+      none();
+      return watch(cwd);
     case "status":
       none();
       return verbs.status(cwd);

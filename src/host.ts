@@ -2,9 +2,10 @@
  * The host adapter: the operations that touch the forge rather than git (ADR 0001). `none` skips
  * them, for the hermetic suite and plain git remotes; `github` is the default.
  *
- * Built so far: opening the lane's pull request or marking it ready for review (`land`), and
+ * Built so far: opening the lane's pull request or marking it ready for review (`land`);
  * listing the open pull requests, which decides whether a `landing` claim still lives (ADR 0003) and
- * whether `bmad-lanes close` may delete a branch (ADR 0013).
+ * whether `bmad-lanes close` may delete a branch (ADR 0013); and listing them with their checks, for
+ * `watch` (ADR 0013).
  * Protecting main is a ruleset, set by `bmad-lanes protect`. Not built: arming auto-merge (tier-1
  * agents never do, ADR 0001), and posting a status check, which nothing needs yet: the gate's own
  * job reports one.
@@ -12,7 +13,7 @@
 
 import type { HostOperation } from "./contract.ts";
 import { Failed } from "./errors.ts";
-import { connect, findOpenPull, GitHubError, markReady, openPull, openPullBranches, putMainRuleset, type MainRules } from "./github.ts";
+import { connect, findOpenPull, GitHubError, markReady, openPull, openPullBranches, openPulls, putMainRuleset, type MainRules, type OpenPull } from "./github.ts";
 import type { Lane } from "./lane.ts";
 
 /**
@@ -41,6 +42,11 @@ export interface HostAdapter {
    */
   openBranches(lane: Lane): Promise<ReadonlyMap<string, string> | undefined>;
   /**
+   * The open pull requests from this repository, or only those from `branch`, with their draft flag,
+   * newest commit and checks. Throws a `Failed` that says why when the host cannot say.
+   */
+  openPulls(lane: Lane, branch?: string): Promise<OpenPull[]>;
+  /**
    * Protects main with the rules ADR 0001 sets, keeping every check main already requires and
    * adding the ones `rules` names. Returns what it did and the checks main now requires. Throws if
    * the host refuses.
@@ -52,6 +58,9 @@ const none: HostAdapter = {
   name: "none",
   land: async () => [],
   openBranches: async () => undefined,
+  openPulls: async () => {
+    throw new Failed("error", "LANES_HOST=none has no pull requests to read");
+  },
   protectMain: async () => {
     throw new Failed("error", "LANES_HOST=none has no host to protect main on");
   },
@@ -93,6 +102,7 @@ const github: HostAdapter = {
       throw e;
     }
   },
+  openPulls: async (lane, branch) => openPulls(await connect(lane), branch),
 };
 
 export function hostAdapter(): HostAdapter {

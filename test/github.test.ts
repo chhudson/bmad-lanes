@@ -270,6 +270,9 @@ test("github pull request list: when GitHub cannot answer, a landing claim stays
   const b = await w.lane("agent-b");
   fake.failNext.set("GET /repos/acme/shop/pulls", 502);
   assert.equal(claimOf(expectOk(await b.lanes("status"), "status"), T.totals)?.state, "landing", "unknown is not closed");
+  fake.cutNext = true;
+  assert.equal(claimOf(expectOk(await b.lanes("status"), "status"), T.totals)?.state, "landing", "nor is an answer cut off half way");
+  assert.equal(fake.cutNext, false);
 });
 
 test("github pull request list: a fork's pull request from a branch of the same name does not keep a claim alive", TIMEOUT, async (t) => {

@@ -15,8 +15,9 @@ what loads it: Claude Code reads `AGENTS.md` on its own only when there is no `C
   BMAD 7.3.0 into `node_modules/.cache` and needs the network), `npm run typecheck`. CI runs both
   (`.github/workflows/test.yml`); main's branch protection requires its job, `test`. Run the
   command by hand with `node src/cli.ts <verb>` inside a BMAD 7 project's git checkout.
-- Layout: `src/cli.ts` (arguments, JSON, exit codes), `src/verbs.ts` (the verbs), `src/claims.ts`
-  (claim refs on the remote), `src/bmad.ts` (`tickets.py` and snapshots of a commit),
+- Layout: `src/cli.ts` (arguments, JSON, exit codes), `src/verbs.ts` (the verbs), `src/watch.ts`
+  (`watch`, the verb that waits), `src/claims.ts` (claim refs on the remote), `src/bmad.ts`
+  (`tickets.py` and snapshots of a commit),
   `src/lane.ts` (lane id, port, branch name), `src/host.ts` (host adapters: `github`, the default,
   and `none`), `src/github.ts` (GitHub's REST and GraphQL APIs over fetch), `src/bmad-lanes.ts`
   with `src/install.ts`, `src/protect.ts`, `src/worktree.ts`, `src/start.ts`, `src/close.ts` and

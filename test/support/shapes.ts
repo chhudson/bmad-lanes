@@ -165,6 +165,20 @@ export function checkOutput(verb: Verb, x: unknown): void {
       });
       return;
     }
+    case "watch": {
+      oneOf(o["news"], "watch.news", ["merged", "closed", "checks-failed", "conflict"]);
+      checkClaim(o["claim"], "watch.claim");
+      const state = { merged: "landed", closed: "expired" }[o["news"] as string] ?? "landing";
+      oneOf(obj(o["claim"], "watch.claim")["state"], `watch.claim.state on ${String(o["news"])}`, [state]);
+      for (const [key, news] of [["checks", "checks-failed"], ["conflicts", "conflict"]] as const) {
+        if (o["news"] === news) {
+          arr(o[key], `watch.${key}`, str);
+          if ((o[key] as unknown[]).length === 0) fail(`watch.${key}`, "a list that names at least one", o[key]);
+        } else if (key in o) fail(`watch.${key}`, `absent: only ${news} gives it`, o[key]);
+      }
+      arr(o["unread"], "watch.unread", (y, p) => oneOf(y, p, ["pull-request", "checks", "conflicts"]));
+      return;
+    }
     case "status":
       arr(o["claims"], "status.claims", (y, p) => checkClaim(y, p, true));
       return;

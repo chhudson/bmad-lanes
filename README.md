@@ -23,6 +23,7 @@ Looking for the BMAD 6 and beads template? It is v0.x, on the
 - [Setting up a project](#setting-up-a-project)
 - [The Claude Code plugin](#the-claude-code-plugin)
 - [Starting a lane](#starting-a-lane)
+- [After a lane lands](#after-a-lane-lands)
 - [Closing a lane](#closing-a-lane)
 - [Several accounts](#several-accounts)
 - [Holding a ticket back](#holding-a-ticket-back)
@@ -54,9 +55,10 @@ steps. `lanes` in them is `.lanes/lanes`, the command `install` writes into your
    its last renewal, a person's after 8 hours. The next lane to claim a lapsed ticket takes it over,
    so an agent that crashed holds nothing up and nobody has to clear its claim by hand.
 4. Once the story is built, `lanes land` pushes the branch and opens its pull request, or marks a
-   draft one ready for review. While that pull request is open, the claim does not lapse. If another
-   merge makes it conflict with `main`, `lanes status` says so and names the files. Merge `main` into
-   the lane's branch, resolve the conflict, rerun the tests and land again.
+   draft one ready for review. While that pull request is open, the claim does not lapse. `lanes watch`
+   then waits until it merges, is closed, fails a check or conflicts with `main`, and says which. The
+   agent in the lane clears a conflict or a failed check and lands again
+   ([below](#after-a-lane-lands)).
 5. The ticket gate, a CI check that bmad-lanes installs, fails the pull request while a
    prerequisite has not merged, the story is not built, the lane no longer holds the claim, or the
    branch is behind `main`. Your project's own tests run beside it. You review and merge: the rule
@@ -64,7 +66,7 @@ steps. `lanes` in them is `.lanes/lanes`, the command `install` writes into your
    them.
 
 You seldom type these yourself. `install` adds rules to BMAD's `_bmad/custom/rules.toml` so that
-BMAD's developer agent claims, renews and lands on her own, and `npx bmad-lanes start` claims a ticket
+BMAD's developer agent claims, renews, lands and watches on her own, and `npx bmad-lanes start` claims a ticket
 and opens Claude Code in its lane. Every `lanes` call prints one JSON object and exits with a fixed
 code, so an agent or a script can act on what it says.
 
@@ -218,7 +220,7 @@ session, or close it first.
 What the agent asks you, and what she does not:
 
 - She lands a finished ticket without asking. Landing pushes the branch and opens its pull request;
-  the merge is yours.
+  the merge is yours. Your yes to that also covers her own fixes to that pull request.
 - With `--human`, she stops for you to approve her plan only on a ticket with `plan_checkpoint` in the
   plan. Any other ready ticket she builds straight away. Ask Sofia, BMAD's product owner, to set the flag
   on a ticket whose plan you want to see first.
@@ -268,6 +270,40 @@ end-to-end tests in two lanes at once failed on it with `EADDRINUSE 127.0.0.1:92
 
 `start` needs the project on bmad-lanes 1.6.0 or later, which needs BMAD 7.3.0 or later. Each lane
 draws on your Claude plan's usage, and lanes on one account share its usage windows.
+
+## After a lane lands
+
+Leave the session of a landed lane open. BMAD's developer agent has started `lanes watch` in the
+background, which asks your remote and GitHub about the pull request once a minute. Claude does no work
+meanwhile. When there is news, the command ends, and Claude Code wakes the session:
+
+| News | What the agent does |
+|---|---|
+| `merged` | says that the lane is finished, with the `close` command to run |
+| `conflict` | merges `main` in, resolves the conflict, reruns the tests, lands again and watches again |
+| `checks-failed` | reproduces the failure in the lane, fixes it, lands again and watches again. For the ticket gate she does what `lanes gate` asks |
+| `closed` | tells you, and changes nothing |
+
+She stops, and says why, when a check fails after two such fixes on one ticket, when a failure does not
+appear in the lane, when the check deploys, publishes or needs a secret, or when a conflict is beyond her.
+She reads no review comments, since on a public repository anyone can write one: bring those to her
+yourself. A branch that is only behind `main` does not wake her either. "Update branch" on the pull request
+settles that.
+
+What this does not cover:
+
+- Each wake is a turn on your Claude plan, over the whole conversation so far.
+- A closed session watches nothing, and `start` opens no new one on a ticket that has landed. The `--loop`
+  session does not watch what it landed.
+- Claude Code stops background commands when the machine runs short of memory and the session has been
+  idle for 30 minutes.
+- A lane opened with `--terminal bg` can stop watching sooner. Claude Code may stop an idle background
+  session an hour after you last had it open, unless you pin it (`Ctrl+T` in `claude agents`). It also gives
+  background commands in unattended sessions 30 minutes, or 2 hours at most, and its documentation does
+  not say whether a `--bg` session counts as one. After such a limit the agent starts `watch` anew; in a
+  session that was stopped, nothing does.
+- A fine-grained personal access token cannot read check runs, which is what GitHub Actions reports. With
+  one, the agent does not hear that they failed, and `watch` names `checks` in `unread`.
 
 ## Closing a lane
 
@@ -432,6 +468,7 @@ to its version; from 1.3.0, `.lanes/lanes --help` lists its verbs.
 | `heartbeat` | renews this lane's claim when renewal is due, and prints the lane's port |
 | `release` | gives the lane's ticket up |
 | `land` | pushes the branch, and opens its pull request or marks it ready for review |
+| `watch` | waits for news of the lane's landed pull request, prints it and exits |
 | `status` | lists every claim and the lane that holds it, and says which landed pull requests conflict with `main` |
 | `events` | prints the history of every claim |
 | `gate` | runs the ticket gate on a branch, as CI does on a pull request |
@@ -453,8 +490,14 @@ each of those, and `heartbeat` does to the lane's own:
 
 The branch tested is the one on the remote. Like GitHub, the test ignores `.gitattributes`, so it can
 list `deferred-work.md`, which `install` has git merge by `union`; merging `main` in the lane then
-settles that file by itself. lanes sends no notice of a conflict: you see it when you run `status`,
-and Claude hears of it when a session starts in that lane.
+settles that file by itself. Claude hears of a conflict from `watch`, and when a session starts in that
+lane.
+
+`watch` prints its `news` as [above](#after-a-lane-lands), with the names of the failed checks in `checks`
+or the files in `conflicts`. `unread` lists what it could not read, of `pull-request`, `checks` and
+`conflicts`: without a host (`LANES_HOST=none`) it still tells of merges and conflicts. An outage of the
+remote or of GitHub does not end the wait, and `watch` says on stderr when one starts and ends.
+`LANES_WATCH_EVERY` sets the seconds between two rounds, 60 by default.
 
 ## Limits and trust
 
@@ -510,7 +553,7 @@ TypeScript in `src/` directly, so `node src/cli.ts <verb>` (the `lanes` command)
 
 | Folder | What it holds |
 |---|---|
-| `src/` | both commands. `lanes` is `cli.ts` and `verbs.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts`, `start.ts` and `close.ts` |
+| `src/` | both commands. `lanes` is `cli.ts`, `verbs.ts` and `watch.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts`, `start.ts` and `close.ts` |
 | `assets/` | what `install` writes into a project: the gate's workflow, `.lanes/lanes`, the pre-push guard and the marked sections |
 | `plugin/` | the Claude Code plugin: skills, and hooks in TypeScript |
 | `test/` | the acceptance suite and the tests of each part |

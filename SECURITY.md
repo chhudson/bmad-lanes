@@ -158,6 +158,21 @@ What the policy does not bound:
 - What you run yourself in a lane's worktree, such as its tests or its `.lanes/lanes`: that is the
   lane's code, to be read before it runs, as in any review.
 
+## What wakes a landed lane
+
+BMAD's developer agent runs `lanes watch` in the background after she lands, and its news starts a turn
+with nobody typing. In that turn she can push to the lane's branch. In a lane that `start` opened, the lane
+policy above bounds her commands; in one you opened yourself, only your own settings do. What reaches her:
+
+- the news, one of four fixed words, and what `watch` could not read;
+- the names of failed checks or conflicting files, which people who can change the branch, its workflows or
+  the repository's apps choose. The rules `install` writes tell her to take them as names only;
+- the lane's claim, whose fields anyone who can push can write, as `lanes status` prints it;
+- when origin, GitHub or the plan on main cannot be read, the error git, GitHub or BMAD's `tickets.py` gave.
+
+`watch` reads no check's log, no review and no comment. The rules tell her to run nothing for a failed check
+that deploys, publishes or needs a secret, to stop after two such fixes on one ticket, and never to merge.
+
 ## What the Claude Code plugin runs
 
 The `lanes` plugin (`plugin/`) has two hooks. At session start, and at most once every 10 minutes
@@ -183,7 +198,9 @@ that project's settings.
 
 ## The GitHub token
 
-`lanes land`, `lanes ready` and `status`, and `bmad-lanes close` (for the pull request list), and `bmad-lanes protect` call GitHub's API, and send a token only where it belongs:
+These call GitHub's API: `lanes land`; `lanes ready`, `claim` and `status`, and `bmad-lanes close`, for the
+list of open pull requests; `lanes watch`, once a minute, for the lane's own pull request and its checks; and
+`bmad-lanes protect`. They send a token only where it belongs:
 
 - To github.com: `GH_TOKEN`, else `GITHUB_TOKEN`, as with `gh`.
 - To any other host (GitHub Enterprise Server): `GH_ENTERPRISE_TOKEN` or
