@@ -34,14 +34,14 @@ refine = true
 id = 3
 type = "story"
 title = "A landed lane watches its pull request"
-description = "After landing, a lane waits on its own pull request and wakes when it has merged, was closed, conflicts or failed a check. It clears a conflict or a failed check itself, and says when it is finished. A person watches the first measurement."
+description = "After landing, a lane waits on its own pull request and wakes when it has merged, was closed, conflicts or failed a check. It clears a conflict or a failed check itself, and says when it is finished."
 verify = "In a lane with a landed pull request, a failed check or a merge brings the idle session back with the news, with nobody typing."
 covers = ["REQ-31", "REQ-32", "REQ-33", "REQ-34", "REQ-35", "REQ-36", "REQ-37", "REQ-38", "REQ-39", "REQ-40", "REQ-41", "REQ-42", "REQ-43", "REQ-44", "REQ-45", "REQ-46", "REQ-47", "REQ-48", "REQ-49"]
 okrs = ["OKR-1"]
 invariants = ["INV-1", "INV-3", "INV-4", "INV-5"]
 context = ["docs/adr/0013-a-landed-lane-looks-after-itself.md", "docs/adr/0010-status-says-when-a-landed-branch-conflicts.md", "docs/adr/0003-landing-claims-end-with-their-pull-request.md", "docs/adr/0007-lane-launcher-and-what-bounds-a-lane.md"]
 after = [1, 2]
-hitl = true
+hitl = false
 risk = "medium"
 refine = true
 
