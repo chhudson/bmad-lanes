@@ -3,10 +3,10 @@
 The repository carries copies of other people's work. None of it is in the npm package. Material
 under `docs/references/` has its notices there.
 
-## BMad Method 7.2.1
+## BMad Method 7.3.0
 
 `.claude/skills/`, `_bmad/` (except `_bmad/custom/`) and `skills-lock.json` are written by
-[bmad-method](https://github.com/bmad-code-org/BMAD-METHOD) 7.2.1, unedited, so that every lane and
+[bmad-method](https://github.com/bmad-code-org/BMAD-METHOD) 7.3.0, unedited, so that every lane and
 the ticket gate run the same version. Its licence, from the npm package:
 
 ```text
