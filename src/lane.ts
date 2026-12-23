@@ -52,7 +52,7 @@ export function portFor(laneId: string, taken: ReadonlySet<number>): number {
   return port;
 }
 
-/** BMAD's `title_slug` (tickets.py 7.2.1), so a lane branch reads like the plan file's name. */
+/** BMAD's `title_slug` (tickets.py 7.3.0), so a lane branch reads like the plan file's name. */
 export function titleSlug(title: string): string {
   const folded = title.normalize("NFKD").replace(/[^\x00-\x7f]/g, "");
   let slug = folded.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

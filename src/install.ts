@@ -17,7 +17,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Failed } from "./errors.ts";
 import { Git } from "./git.ts";
-import { ASSETS, VERSION } from "./package-info.ts";
+import { ASSETS, atLeast, VERSION } from "./package-info.ts";
 import { testChecks } from "./workflows.ts";
 
 export const MANIFEST = ".lanes/installed.json";
@@ -169,6 +169,27 @@ export interface InstallOptions {
   version?: string;
 }
 
+/** The oldest BMAD the installed rules work with: the first whose developer agent builds (ADR 0012). */
+const BMAD_SINCE = [7, 3, 0] as const;
+
+/** The skills folders BMAD looks in within a project (`config_utils.py`, BMAD 7.3.0). */
+const SKILLS_FOLDERS = [".agents", ".claude", ".agent", ".cline", ".codex", ".cursor", ".windsurf", ".bob", ".adal"].map((d) => `${d}/skills`).concat("skills");
+
+/**
+ * The BMAD Method version each skills folder of the project records, in `bmod-method/bmod.toml`:
+ * folder to version. A folder without that file, or whose file has no version, is left out.
+ */
+async function bmadVersions(root: string): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const folder of SKILLS_FOLDERS) {
+    const record = join(root, folder, "bmod-method", "bmod.toml");
+    if (!existsSync(record)) continue;
+    const version = /^version\s*=\s*"(\d+\.\d+\.\d+[^"]*)"/m.exec(await readFile(record, "utf8"))?.[1];
+    if (version) found.set(folder, version);
+  }
+  return found;
+}
+
 export async function install(cwd: string, opts: InstallOptions): Promise<InstallResult> {
   const top = await new Git(cwd).run(["rev-parse", "--show-toplevel"]);
   const root = top.stdout.trim();
@@ -178,6 +199,15 @@ export async function install(cwd: string, opts: InstallOptions): Promise<Instal
     throw new Failed(
       "error",
       `BMAD 7 is not set up in ${root}: install it (npx bmad-method install), set it up (start your coding agent and say "bmad setup"), then run bmad-lanes again`,
+    );
+  }
+  const bmad = await bmadVersions(root);
+  // Any folder that is behind counts: the tool that reads it may be the one that builds a ticket.
+  const behind = [...bmad].filter(([, version]) => !atLeast(version, BMAD_SINCE));
+  if (behind.length > 0) {
+    throw new Failed(
+      "error",
+      `bmad-lanes ${opts.version ?? VERSION} needs BMAD ${BMAD_SINCE.join(".")} or later, and this project has ${behind.map(([folder, version]) => `${version} in ${folder}`).join(", ")}: update BMAD first (npx bmad-method@latest update, then start your coding agent and say "bmad setup"), then run bmad-lanes again. Nothing was written`,
     );
   }
   for (const path of [WORKFLOW, COMMAND, AGENTS, RULES, GITATTRIBUTES, GITIGNORE, MANIFEST]) await noSymlinks(root, path);
@@ -232,6 +262,11 @@ export async function install(cwd: string, opts: InstallOptions): Promise<Instal
   }
 
   const notes: string[] = [];
+  if (bmad.size === 0) {
+    notes.push(
+      `bmad-lanes could not read BMAD's version: no skills folder in this project records it. Its rules need BMAD ${BMAD_SINCE.join(".")} or later, so check yours ("bmad status" in your coding agent)`,
+    );
+  }
   const claude = join(root, "CLAUDE.md");
   if (existsSync(claude) && !IMPORTS_AGENTS.test(await readFile(claude, "utf8"))) {
     notes.push(

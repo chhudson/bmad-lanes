@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 export const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /**
- * The BMAD release every test world is built on: the one spike 2 measured. Set
+ * The BMAD release every test world is built on: the oldest one bmad-lanes supports (ADR 0012). Set
  * LANES_TEST_BMAD_VERSION to run the suite against another, as the upstream canary will.
  */
-export const BMAD_VERSION = process.env["LANES_TEST_BMAD_VERSION"] ?? "7.2.1";
+export const BMAD_VERSION = process.env["LANES_TEST_BMAD_VERSION"] ?? "7.3.0";
 
 const CACHE = join(REPO_ROOT, "node_modules", ".cache", "bmad-lanes-test");
 

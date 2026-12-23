@@ -321,7 +321,7 @@ async function prune(base: string): Promise<void> {
 }
 
 /**
- * A ticket container's folder name, as BMAD 7.2.1's `tickets.py` matches it (`CONTAINER_DIR_RE`):
+ * A ticket container's folder name, as BMAD 7.3.0's `tickets.py` matches it (`CONTAINER_DIR_RE`):
  * `program-`, `initiative-` or `epic-`, then a name.
  */
 export const CONTAINER_NAME = /^(?:program|initiative|epic)-[^/]+$/;

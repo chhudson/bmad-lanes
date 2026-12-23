@@ -299,7 +299,7 @@ test("start: claims in the shell at origin/main's pin, then opens the build in a
     vars: [`CLAUDE_CONFIG_DIR=${claudeDir}`, `GH_CONFIG_DIR=${ghDir}`],
     name: "a · ticket 2.1",
     mode: "auto",
-    prompt: `/bmad-build-auto ticket ${T.totals}`,
+    prompt: `/bmad-agent-dev auto ticket ${T.totals}`,
   });
   const beat = expectOk(await lane.lanes("heartbeat"), "heartbeat");
   assert.equal(port, beat.lane.port, "LANES_PORT is the claim's port");
@@ -321,7 +321,7 @@ test("start: makes a missing lane, prints the accounts before it claims, and --d
   assert.match(dry.stdout, /GitHub\s+lane-tester/);
   const laneB = laneIdFor(worktree(x, "b"));
   assert.ok(dry.stdout.includes(`LANES_PORT=${portFor(laneB, new Set())}`), dry.stdout);
-  assert.ok(dry.stdout.includes("/bmad-build-auto ticket 1.1"), dry.stdout);
+  assert.ok(dry.stdout.includes("/bmad-agent-dev auto ticket 1.1"), dry.stdout);
   const status = expectOk(await x.w.owner.lanes("status"), "status");
   assert.deepEqual(status.claims, []);
 
@@ -489,7 +489,7 @@ test("start: when Claude Code cannot list its sessions, start goes on and says i
   assert.match(JSON.stringify(r.json?.["notes"]), /could not check.*unknown option '--json'/);
 });
 
-test("start --human: a person's claim, bmad-build, and the person's own permission mode", TIMEOUT, async (t) => {
+test("start --human: a person's claim, the developer agent with a person, and the person's own permission mode", TIMEOUT, async (t) => {
   const x = await setup(t);
   const r = await start(x, ["a", T.contract, "--human", "--terminal", "herdr", "--json"]);
   assert.equal(r.code, 0, said(r));
@@ -501,7 +501,7 @@ test("start --human: a person's claim, bmad-build, and the person's own permissi
     vars: [],
     name: "a · ticket 1.1",
     mode: "human",
-    prompt: `/bmad-build ticket ${T.contract}`,
+    prompt: `/bmad-agent-dev ticket ${T.contract}`,
   });
   // A lane whose folder was removed without `git worktree prune` leaves its record. A worktree add
   // or a claim prunes it, but a dry run or --loop on an existing lane does neither, and the policy
@@ -517,7 +517,7 @@ test("start --human: a person's claim, bmad-build, and the person's own permissi
     vars: [],
     name: "a · ticket 1.1",
     mode: "human",
-    prompt: `/bmad-build ticket ${T.contract}`,
+    prompt: `/bmad-agent-dev ticket ${T.contract}`,
   });
 });
 
@@ -531,7 +531,7 @@ test("start: tmux, in the current session or a detached session `lanes`, without
   assert.equal(tmux.length, 1);
   assert.deepEqual(tmux[0]?.argv.slice(0, 5), ["new-window", "-c", tmux[0]?.argv[2], "-n", "a · 2.1"]);
   assert.ok(same(tmux[0]?.argv[2] ?? "", wt));
-  checkSession(x, tmux[0]?.argv.slice(5) ?? [], { lane: "a", vars: [], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-build-auto ticket 2.1" });
+  checkSession(x, tmux[0]?.argv.slice(5) ?? [], { lane: "a", vars: [], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-agent-dev auto ticket 2.1" });
   noSessionVars(tmux[0] as StubCall);
 
   // Outside tmux, with no session `lanes`: start makes one, detached, which may start the server.
@@ -544,7 +544,7 @@ test("start: tmux, in the current session or a detached session `lanes`, without
   assert.deepEqual(tmux.map((c) => c.argv[0]), ["has-session", "new-session"]);
   assert.deepEqual(tmux[0]?.argv, ["has-session", "-t", "=lanes"]);
   assert.deepEqual(tmux[1]?.argv.slice(0, 8), ["new-session", "-d", "-s", "lanes", "-c", tmux[1]?.argv[5], "-n", "a · 2.1"]);
-  checkSession(x, tmux[1]?.argv.slice(8) ?? [], { lane: "a", vars: [], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-build-auto ticket 2.1" });
+  checkSession(x, tmux[1]?.argv.slice(8) ?? [], { lane: "a", vars: [], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-agent-dev auto ticket 2.1" });
   for (const c of tmux) noSessionVars(c);
   assert.match(fresh.stdout, /tmux attach -t lanes/);
 
@@ -579,7 +579,7 @@ test("start: iterm and terminal through osascript, and bg through claude --bg in
     const [cd, rest] = line.split(" && ", 2);
     assert.deepEqual(await shellWords(x, cd ?? ""), ["cd", (await shellWords(x, cd ?? ""))[1]]);
     assert.ok(same((await shellWords(x, cd ?? ""))[1] ?? "", wt), line);
-    checkSession(x, await shellWords(x, rest ?? ""), { lane: "a", vars: [`CLAUDE_CONFIG_DIR=${claudeDir}`], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-build-auto ticket 2.1" });
+    checkSession(x, await shellWords(x, rest ?? ""), { lane: "a", vars: [`CLAUDE_CONFIG_DIR=${claudeDir}`], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-agent-dev auto ticket 2.1" });
   }
 
   await x.s.reset();
@@ -595,7 +595,7 @@ test("start: iterm and terminal through osascript, and bg through claude --bg in
   const terminal = bg.json?.["terminal"] as Record<string, unknown>;
   assert.match(String(terminal["detail"]), /lanes-stub-1/, "start passes on the id claude attach takes");
   const session = bg.json?.["session"] as { argv: string[] };
-  checkSession(x, session.argv, { lane: "a", vars: [`CLAUDE_CONFIG_DIR=${claudeDir}`], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-build-auto ticket 2.1", bg: true });
+  checkSession(x, session.argv, { lane: "a", vars: [`CLAUDE_CONFIG_DIR=${claudeDir}`], name: "a · ticket 2.1", mode: "auto", prompt: "/bmad-agent-dev auto ticket 2.1", bg: true });
   assert.deepEqual(c.argv, session.argv.slice(session.argv.indexOf("claude") + 1));
   noLeaks(x.s.calls());
 });
@@ -650,7 +650,7 @@ test("start --loop: refused while the lane holds a claim; otherwise claims nothi
     vars: [],
     name: "b · loop",
     mode: "auto",
-    prompt: "/bmad-agent-dev UNATTENDED",
+    prompt: "/bmad-agent-dev auto LANES",
   });
   assert.equal(port, portFor(laneIdFor(worktree(x, "b")), new Set()), "derived from the lane id, so it stays the same from ticket to ticket");
   assert.equal(herdrCalls(x)[0]?.argv[3], "b · loop");
@@ -772,7 +772,7 @@ test("start: the model comes from --model, else LANES_MODEL, else Claude Code's 
     name: "a · ticket 2.1",
     mode: "auto",
     model: "opus",
-    prompt: `/bmad-build-auto ticket ${T.totals}`,
+    prompt: `/bmad-agent-dev auto ticket ${T.totals}`,
   });
 });
 
@@ -909,7 +909,7 @@ test("start --initiative: the build is told where its ticket is, since BMAD refu
   await x.w.owner.commitAll("Plan gift cards");
   await x.w.owner.git("push", "-q", "--no-verify", "origin", "main");
 
-  for (const [lane, mode, skill] of [["a", [], "bmad-build-auto"], ["b", ["--human"], "bmad-build"]] as const) {
+  for (const [lane, mode, skill] of [["a", [], "bmad-agent-dev auto"], ["b", ["--human"], "bmad-agent-dev"]] as const) {
     const dry = await start(x, [lane, "1", "--initiative", "backlog", ...mode, "--dry-run", "--json"]);
     assert.equal(dry.code, 0, said(dry));
     const argv = (dry.json?.["session"] as { argv: string[] }).argv;
@@ -927,7 +927,7 @@ test("start --initiative: the build is told where its ticket is, since BMAD refu
 
   // With no --initiative, the ref is enough.
   const plain = await start(x, ["c", T.badge, "--dry-run", "--json"]);
-  assert.equal((plain.json?.["session"] as { argv: string[] }).argv.at(-1), `/bmad-build-auto ticket ${T.badge}`);
+  assert.equal((plain.json?.["session"] as { argv: string[] }).argv.at(-1), `/bmad-agent-dev auto ticket ${T.badge}`);
 });
 
 test("start: refuses a lane whose git pointers disagree with the main checkout's records, and a main .git with a commondir", TIMEOUT, async (t) => {
@@ -1007,19 +1007,19 @@ async function removeFile(path: string): Promise<void> {
   await (await import("node:fs/promises")).rm(path, { force: true });
 }
 
-test("start: refuses a project whose origin/main pins a bmad-lanes older than 1.1.0", TIMEOUT, async (t) => {
-  // A lane's rules (LANES_PORT, subagent workers) and its lanes' own snapshots under the policy come
-  // with 1.1.0; the lane runs the version origin/main pins.
+test("start: refuses a project whose origin/main pins a bmad-lanes older than 1.6.0", TIMEOUT, async (t) => {
+  // start opens BMAD's developer agent, and the rules that make her claim, renew and land come with
+  // 1.6.0 (ADR 0012); the lane runs the version origin/main pins.
   const x = await setup(t);
   const manifest = JSON.parse(await x.w.owner.read(".lanes/installed.json")) as Record<string, unknown>;
-  await x.w.owner.write(".lanes/installed.json", JSON.stringify({ ...manifest, version: "1.0.3" }, null, 2));
-  await x.w.owner.commitAll("Pin bmad-lanes 1.0.3");
+  await x.w.owner.write(".lanes/installed.json", JSON.stringify({ ...manifest, version: "1.5.2" }, null, 2));
+  await x.w.owner.commitAll("Pin bmad-lanes 1.5.2");
   await x.w.owner.git("push", "-q", "--no-verify", "origin", "main");
   const r = await start(x, ["a", T.totals, "--terminal", "herdr", "--json"]);
   assert.equal(r.code, 1, said(r));
   const message = String(r.json?.["message"]);
-  assert.match(message, /pins bmad-lanes 1\.0\.3/);
-  assert.match(message, /1\.1\.0 or later/);
+  assert.match(message, /pins bmad-lanes 1\.5\.2/);
+  assert.match(message, /1\.6\.0 or later/);
   assert.match(message, /bmad-lanes@\S+ update/);
   assert.deepEqual(lanesCalls(x), []);
   assert.deepEqual(opened(x), []);
