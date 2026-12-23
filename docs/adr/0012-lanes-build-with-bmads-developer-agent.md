@@ -1,6 +1,6 @@
 # ADR 0012: lanes build with BMAD's developer agent
 
-- Status: proposed (2026-12-23)
+- Status: accepted (2026-12-23)
 - Amends: ADR 0007 ("`bmad-lanes start`" and "`--loop`": what each opens), ADR 0002 (builds now read
   `plan_checkpoint`)
 - Evidence: #160, BMAD 7.3.0's source at tag `v7.3.0`, and #159's count of one person's messages
