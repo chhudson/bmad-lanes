@@ -44,7 +44,8 @@ The person also had no one place to see what waited. Measured since:
 and the branches of the tickets the lane landed, here and on origin. It refuses, and says why, unless:
 
 - every ticket the lane claimed has landed, and the lane has no commit beyond the one its claim records;
-- the worktree has no uncommitted or untracked file. Files git ignores go with it, and are listed;
+- the worktree has no uncommitted or untracked file, and no other worktree inside it. Files git ignores
+  go with it, and are listed;
 - no Claude Code session runs in it.
 
 It never forces. A branch on origin goes only if it is still at the recorded commit. A lane that never
@@ -55,10 +56,11 @@ each one it leaves.
 was closed, has a failed check, or conflicts with main, and says which. It asks once a minute. The rules
 have the developer agent run it in the background after she lands, so the session wakes with the news:
 
-- merged: she says that the lane is finished, and gives the `close` command;
+- merged: she says that the lane is finished: close this session, then run `close`;
 - a conflict: she merges main in, resolves it as part of the story, reruns the tests, lands again, and
   watches again;
-- a failed check: she reproduces it with the project's own tests, fixes it and lands again. After two
+- a failed check: she reproduces it with the project's own tests, fixes it and lands again. For the ticket
+  gate she does what `lanes gate` asks. After two
   such rounds on one ticket, or when it does not fail here, she stops and says so.
 
 The person's yes to the first landing covers these. Review comments are not among the news: on a public
@@ -73,16 +75,18 @@ with what to do, then how many follow. In this order:
 3. a lane that stopped without landing: its session is idle, or closed;
 4. a finished lane to close.
 
-Failed checks and conflicts are listed apart, as the lane's own work while its session is open. When
-nothing waits it says so, and names the tickets ready to start. What it could not read, it says.
+Failed checks and conflicts are listed apart while a session is at work on them. Once it is idle, the lane
+is one that stopped. A finished lane whose session is still open says to close that first. When nothing
+waits it says so, and names the tickets ready to start. What it could not read, it says.
 
 It is a `bmad-lanes` command and no verb of the contract, since it reads this machine's sessions and
 worktrees. The host adapter gains one operation, the open pull requests with their checks.
 
 **A high-risk ticket gets its second review inside the build.** When a ticket's `risk` is `high`, the
 rules have the developer agent review at `high`: four independent reviewers, then a fresh one over the
-whole result once their findings are fixed. It lands once, after that, and nobody starts a review session. This settles #159's first
-question. A person can still run `/bmad-code-review` on the pull request.
+whole result once their findings are fixed. It lands once, after that, and nobody starts a review
+session. This settles #159's first question. A person can still run `/bmad-code-review` on the pull
+request.
 
 **No rule yet about asking less** (#159, item 4). BMAD 7.3's agent already makes small reversible choices
 herself and records each as a `Ruling:`. Count again on a round of four lanes first.
