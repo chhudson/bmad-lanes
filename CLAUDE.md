@@ -26,7 +26,7 @@ what loads it: Claude Code reads `AGENTS.md` on its own only when there is no `C
   BMAD's `_bmad/custom/rules.toml` and `.gitattributes`; and `v0-files.json`, every version v0
   shipped of the files `remove-v0` removes only when unedited. A rule may set only keys the target
   skill's `customize.toml` exposes; `test/bmad-rules.test.ts` runs BMAD's own `--check` on them.
-- Its own lanes: BMAD 7.2.1 is installed in `_bmad/` and `.claude/skills/`, and bmad-lanes at the
+- Its own lanes: BMAD 7.3.0 is installed in `_bmad/` and `.claude/skills/`, and bmad-lanes at the
   version in `.lanes/installed.json`. `.lanes/lanes` runs that published version; `src/` is the next
   one, so `node src/cli.ts` in a lane tries unreleased code on real claims. `npx bmad-lanes@<version>`
   fails here when the checkout is at that version ("command not found"): type
