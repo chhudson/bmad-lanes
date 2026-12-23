@@ -104,7 +104,7 @@ function successor(prev: ClaimRecord, now: number, change: Pick<ClaimRecord, "ki
 }
 
 /** What the host says is open, asked only when a `landing` claim is among `claims`. */
-async function openBranches(lane: Lane, claims: readonly StoredClaim[]): Promise<ReadonlySet<string> | undefined> {
+async function openBranches(lane: Lane, claims: readonly StoredClaim[]): Promise<ReadonlyMap<string, string> | undefined> {
   return claims.some((c) => c.state === "landing") ? hostAdapter().openBranches(lane) : undefined;
 }
 
@@ -278,16 +278,21 @@ export async function claim(
   throw new Failed("error", `the claim on ${ticket} kept changing while this lane tried to take it; try again`);
 }
 
-interface Worktree {
+export interface Worktree {
   path: string;
   branch: string | null;
+  /** The commit it is at, which git keeps in its record: known also when the folder is gone. */
+  head: string | null;
+  /** Whether a person locked it, with `git worktree lock`. */
+  locked: boolean;
 }
 
-async function worktrees(lane: Lane): Promise<Worktree[]> {
+export async function worktrees(lane: Lane): Promise<Worktree[]> {
   const out = await lane.git.out(["worktree", "list", "--porcelain"]);
   return out.split("\n\n").flatMap((block) => {
     const path = /^worktree (.+)$/m.exec(block)?.[1];
-    return path ? [{ path, branch: /^branch (.+)$/m.exec(block)?.[1] ?? null }] : [];
+    if (!path) return [];
+    return [{ path, branch: /^branch (.+)$/m.exec(block)?.[1] ?? null, head: /^HEAD ([0-9a-f]+)$/m.exec(block)?.[1] ?? null, locked: /^locked(?: |$)/m.test(block) }];
   });
 }
 
@@ -485,13 +490,14 @@ export async function land(cwd: string): Promise<LandOutput> {
 }
 
 /**
- * The tickets whose work is on main, as `<initiative>/<ticket>`, for the initiatives given. Git
+ * The tickets whose work is on main, as `<initiative>/<ticket>`, each with its epic, for the
+ * initiatives given. Git
  * says whether an initiative is on main, as in the gate's `carriedTicket`: one that is not has
  * nothing landed there. For one that is, only BMAD can say, and a `tickets.py` that cannot answer
  * fails the verb: read as "nothing landed", it kept a landed claim `landing` (lanes-todo, 1.0.3).
  */
-async function landedOnMain(lane: Lane, main: string, initiatives: Iterable<string>): Promise<Set<string>> {
-  const landed = new Set<string>();
+export async function landedOnMain(lane: Lane, main: string, initiatives: Iterable<string>): Promise<Map<string, string>> {
+  const landed = new Map<string, string>();
   const wanted = [];
   for (const initiative of new Set(initiatives)) if (await hasInitiative(lane, main, initiative)) wanted.push(initiative);
   if (wanted.length === 0) return landed;
@@ -504,7 +510,7 @@ async function landedOnMain(lane: Lane, main: string, initiatives: Iterable<stri
       if (!(e instanceof Failed)) throw e;
       throw new Failed(e.reason, `cannot tell which tickets of ${initiative} have landed on origin/${MAIN}: ${e.message}`);
     }
-    for (const t of tickets) if (LANDED_STATUSES.has(t.status)) landed.add(`${initiative}/${t.ref}`);
+    for (const t of tickets) if (LANDED_STATUSES.has(t.status)) landed.set(`${initiative}/${t.ref}`, t.epic);
   }
   return landed;
 }

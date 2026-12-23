@@ -5,8 +5,7 @@
  * CLAUDE_CONFIG_DIR the lane will use.
  */
 
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { real, TICKET } from "./lane.ts";
 import { firstLine, run } from "./proc.ts";
 
 /** A session's fields, each checked: `null` where the list gave none, or something else. */
@@ -18,14 +17,6 @@ export interface RunningSession {
   startedAt: Date | null;
   /** What `claude attach` takes, for a background session. */
   attach: string | null;
-}
-
-function real(p: string): string {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolve(p);
-  }
 }
 
 function checked(s: Record<string, unknown>): RunningSession {
@@ -40,8 +31,14 @@ function checked(s: Record<string, unknown>): RunningSession {
   };
 }
 
-/** The sessions whose folder is `worktree` or inside it; or, as `unknown`, why Claude Code could not say. */
-export async function sessionsIn(worktree: string, cwd: string): Promise<RunningSession[] | { unknown: string }> {
+/**
+ * The sessions whose folder is `worktree` or inside it; or, as `unknown`, why Claude Code could not say.
+ *
+ * With `whole`, a list that lacks the session this runs in is no answer either. Claude Code names that
+ * session's process in CLAUDE_PID. Its sandbox hides other processes from a command, and there the list
+ * leaves out every live session and exits 0 (measured with 2.1.357 on macOS, 2026-12-23).
+ */
+export async function sessionsIn(worktree: string, cwd: string, opts: { whole?: boolean } = {}): Promise<RunningSession[] | { unknown: string }> {
   const r = await run("claude", ["agents", "--json"], { cwd });
   let list: unknown;
   try {
@@ -50,9 +47,13 @@ export async function sessionsIn(worktree: string, cwd: string): Promise<Running
     list = undefined;
   }
   if (r.code !== 0 || !Array.isArray(list)) return { unknown: firstLine(r.stderr) || `it exited ${r.code} and printed no list` };
+  const all = (list as unknown[]).filter((s): s is Record<string, unknown> => typeof s === "object" && s !== null);
+  const caller = process.env["CLAUDE_PID"];
+  if (opts.whole && caller && !all.some((s) => String(s["pid"]) === caller)) {
+    return { unknown: "its list lacks even the session this command runs in, as happens in Claude Code's sandbox" };
+  }
   const top = `${real(worktree)}/`;
-  return (list as unknown[])
-    .filter((s): s is Record<string, unknown> => typeof s === "object" && s !== null)
+  return all
     .filter((s) => typeof s["cwd"] === "string" && `${real(s["cwd"])}/`.startsWith(top))
     .map(checked);
 }
@@ -61,11 +62,20 @@ export async function sessionsIn(worktree: string, cwd: string): Promise<Running
  * One session, for the person to find. Claude can name a session after what it has read, and
  * /lanes:start puts this in front of Claude, so the name is given only when `ours` knows it.
  */
-export function describeSession(s: RunningSession, ours: (name: string) => boolean): string {
+function describeSession(s: RunningSession, ours: (name: string) => boolean): string {
   const facts = [
     s.pid === null ? null : `process ${s.pid}`,
     s.status,
     s.startedAt === null ? null : `since ${s.startedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`,
   ].filter((f) => f !== null);
   return `${s.name !== null && ours(s.name) ? ` "${s.name}"` : ""}${facts.length > 0 ? ` (${facts.join(", ")})` : ""}`;
+}
+
+/** The sessions running in `lane`, for the person to find: which they are, and the way back to the first. */
+export function describeSessions(lane: string, first: RunningSession, others: readonly RunningSession[]): { which: string; back: string } {
+  // The names `start` gives.
+  const ticket = `${lane} · ticket `;
+  const ours = (name: string): boolean => name === `${lane} · loop` || (name.startsWith(ticket) && TICKET.test(name.slice(ticket.length)));
+  const more = others.length > 0 ? `, and ${others.length} more` : "";
+  return { which: `${describeSession(first, ours)}${more}`, back: first.attach ? `open it with claude attach ${first.attach}` : "go back to it" };
 }

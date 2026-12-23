@@ -215,7 +215,7 @@ export async function setMine(lane: Lane, sha: string | null): Promise<void> {
  * branches of the host's open pull requests, when the host can say; a `landing` claim whose branch
  * has none has expired (ADR 0003). Released claims have no view.
  */
-export function view(c: ClaimRecord, landed: boolean, now: number, openBranches?: ReadonlySet<string>): Claim | undefined {
+export function view(c: ClaimRecord, landed: boolean, now: number, openBranches?: ReadonlyMap<string, string>): Claim | undefined {
   if (c.state === "released") return undefined;
   let state: ClaimState;
   if (landed) state = "landed";

@@ -65,6 +65,36 @@ a Claude session sets for itself (`CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT` an
 messaging token among them). The session's command sets `LANES_PORT`, `CLAUDE_CONFIG_DIR` and
 `GH_CONFIG_DIR` through `env` and nothing else of yours, and never carries a token.
 
+## What `bmad-lanes close` deletes
+
+`close` deletes, for a finished lane: its worktree, with `git worktree remove` and never `--force`; the
+local branch of each ticket the lane landed; origin's copy of each of those; and the lane's cache
+folder, `~/.cache/bmad-lanes/lanes/<key>`. It leaves the claims on origin, which are the history. Before
+any of that it makes the same checks on git's pointer files as `start`, and checks for itself what git
+does not. Without a word, `git worktree remove` deletes an edit hidden by `skip-worktree` or
+`assume-unchanged`, a file in the folder of a submodule that is not initialised, an edit that a stopped
+rebase put aside, another worktree of the clone in an ignored folder, and a repository made in a tracked
+one.
+
+- A branch here is deleted only while it is at the commit `close` compared, and one on origin only
+  while it is at the commit the claim records (`--force-with-lease`). A commit pushed in between stays.
+- Claims authenticate nobody (below), so a claim only leads `close` to a branch of its own ticket's,
+  `<epic>/<id>-<slug>` with the epic main's plan gives, that this clone has too. A claim that names any
+  other branch, such as `main` or a release branch, makes it refuse.
+- The person's own pre-push hook runs for the deletion on origin, as for any push.
+- What goes for good: files git ignores, which `close` lists by file or folder, and with them any
+  repository of its own that such a folder holds; and commits that only the lane's reflog still names.
+- That a ticket landed is read from main's plan, and the commit from the claim, where `land` wrote what it
+  pushed. If you closed that pull request and put the ticket on main some other way, the lane's own
+  version of the work goes with its branch. On GitHub the closed pull request still has it.
+- It asks `claude agents --json` whether a session runs in the lane. It sees one Claude account's
+  sessions, and none at all from inside Claude Code's sandbox. There the list lacks the session that
+  runs `close`, which is how `close` knows not to rely on it.
+
+It also runs git in the lane's worktree (`status`, `ls-files` and reads of its refs), under the clone's
+config with any file system monitor turned off. It keeps git out of submodules, where a lane's agent
+could have left a repository with a config of its own.
+
 ## What bounds a lane
 
 A session `start` opens gets the lane policy through `claude --settings`, which ranks above every
@@ -151,7 +181,7 @@ that project's settings.
 
 ## The GitHub token
 
-`lanes land`, `lanes ready` and `status` (for the pull request list), and `bmad-lanes protect` call GitHub's API, and send a token only where it belongs:
+`lanes land`, `lanes ready` and `status`, and `bmad-lanes close` (for the pull request list), and `bmad-lanes protect` call GitHub's API, and send a token only where it belongs:
 
 - To github.com: `GH_TOKEN`, else `GITHUB_TOKEN`, as with `gh`.
 - To any other host (GitHub Enterprise Server): `GH_ENTERPRISE_TOKEN` or

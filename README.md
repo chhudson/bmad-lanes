@@ -23,6 +23,7 @@ Looking for the BMAD 6 and beads template? It is v0.x, on the
 - [Setting up a project](#setting-up-a-project)
 - [The Claude Code plugin](#the-claude-code-plugin)
 - [Starting a lane](#starting-a-lane)
+- [Closing a lane](#closing-a-lane)
 - [Several accounts](#several-accounts)
 - [Holding a ticket back](#holding-a-ticket-back)
 - [How your project releases](#how-your-project-releases)
@@ -268,6 +269,38 @@ end-to-end tests in two lanes at once failed on it with `EADDRINUSE 127.0.0.1:92
 `start` needs the project on bmad-lanes 1.6.0 or later, which needs BMAD 7.3.0 or later. Each lane
 draws on your Claude plan's usage, and lanes on one account share its usage windows.
 
+## Closing a lane
+
+Once a lane's pull request has merged, close its session and run `npx bmad-lanes@<version> close <lane>`
+in the main checkout. It deletes the lane's worktree, the branch of each ticket the lane landed, here
+and on origin, and the npm and uv caches `start` made for it. Without a name it does that for every
+finished lane, and says of each other one why it stays. `--dry-run` prints what would go.
+
+`close` refuses, with exit 3, a lane that would lose something:
+
+- a ticket the lane claimed has not landed, or landed by hand, so that its claim records no commit;
+- a commit in the lane is neither on `main` nor in what landed, such as a late fix;
+- a file is not committed. What `git status` hides counts too, such as an edit to a file marked
+  `skip-worktree`, or a file in the folder of a submodule the lane never initialised;
+- a rebase, merge or cherry-pick is stopped halfway in it;
+- another worktree lies inside the lane's, one of its branches is in use in another checkout, or its
+  worktree is locked;
+- the pull request of one of its branches is still open;
+- a Claude Code session is open in it, or `close` could not find out.
+
+It says what would settle each of these, and gives the commands that remove the lane anyway. `close`
+has no option to force it.
+
+Files git ignores, such as `node_modules/` or a `.env`, go with the worktree, and `close` lists them. A
+branch on origin stays when it has moved since the lane landed it, as "Update branch" on the pull request
+makes it do, when GitHub could not list its open pull requests, or when you had deleted your own copy of
+it already. `close` says so each time. git does not remove a worktree in which a submodule was
+initialised, so there `close` stops with exit 1, and says how to remove the lane by hand.
+
+It sees the sessions of the Claude account your shell uses (`CLAUDE_CONFIG_DIR`), as `start` does, and
+says which account that was. Close a lane from the account it runs under. Run it in a terminal of your
+own: in Claude Code's sandbox the sessions are hidden, and `close` refuses.
+
 ## Several accounts
 
 A lane runs as the Claude account and the GitHub account of the shell that ran `start`.
@@ -378,7 +411,7 @@ your host has them. bmad-lanes takes no part in that.
 
 ## Commands
 
-`npx bmad-lanes <command>` sets a project up and starts lanes; `--help` lists every option.
+`npx bmad-lanes <command>` sets a project up, and starts and closes lanes; `--help` lists every option.
 
 | Command | What it does |
 |---|---|
@@ -386,6 +419,7 @@ your host has them. bmad-lanes takes no part in that.
 | `protect` | on GitHub, require pull requests and the ticket gate on `main`, and the checks you name with `--require-check` |
 | `lane <name>` | make a lane: a worktree in `.lanes/worktrees/<name>`, at a fresh `origin/main` |
 | `start <lane> <ticket>` | make the lane if need be, claim the ticket, and open Claude Code on it |
+| `close [<lane>]` | take a finished lane down: its worktree, its landed branches and its caches. Without a name, every finished lane |
 | `remove-v0` | take bmad-beads-template v0 out of a project ([UPGRADING.md](UPGRADING.md)) |
 
 `.lanes/lanes <verb>` is the coordination command, which `install` writes into the project and pins
@@ -476,7 +510,7 @@ TypeScript in `src/` directly, so `node src/cli.ts <verb>` (the `lanes` command)
 
 | Folder | What it holds |
 |---|---|
-| `src/` | both commands. `lanes` is `cli.ts` and `verbs.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts` and `start.ts` |
+| `src/` | both commands. `lanes` is `cli.ts` and `verbs.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts`, `start.ts` and `close.ts` |
 | `assets/` | what `install` writes into a project: the gate's workflow, `.lanes/lanes`, the pre-push guard and the marked sections |
 | `plugin/` | the Claude Code plugin: skills, and hooks in TypeScript |
 | `test/` | the acceptance suite and the tests of each part |
