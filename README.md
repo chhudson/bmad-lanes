@@ -48,8 +48,8 @@ steps. `lanes` in them is `.lanes/lanes`, the command `install` writes into your
    once the remote accepts exactly one of them. On github.com, 70 races among four lanes started
    within 5 ms of each other each had exactly one winner
    ([ADR 0001](docs/adr/0001-bmad-lanes-v1-architecture.md)).
-3. The lane builds the ticket with BMAD's `bmad-build-auto` (an agent) or `bmad-build` (a person),
-   and `lanes heartbeat` renews the claim while it works. An agent's claim lapses 30 minutes after
+3. The lane builds the ticket with BMAD's developer agent, `bmad-agent-dev`, on her own or with a
+   person, and `lanes heartbeat` renews the claim while she works. An agent's claim lapses 30 minutes after
    its last renewal, a person's after 8 hours. The next lane to claim a lapsed ticket takes it over,
    so an agent that crashed holds nothing up and nobody has to clear its claim by hand.
 4. Once the story is built, `lanes land` pushes the branch and opens its pull request, or marks a
@@ -63,7 +63,7 @@ steps. `lanes` in them is `.lanes/lanes`, the command `install` writes into your
    them.
 
 You seldom type these yourself. `install` adds rules to BMAD's `_bmad/custom/rules.toml` so that
-BMAD's build skills claim, renew and land on their own, and `npx bmad-lanes start` claims a ticket
+BMAD's developer agent claims, renews and lands on her own, and `npx bmad-lanes start` claims a ticket
 and opens Claude Code in its lane. Every `lanes` call prints one JSON object and exits with a fixed
 code, so an agent or a script can act on what it says.
 
@@ -108,8 +108,9 @@ beta$ .lanes/lanes claim 1.2
 - git, Node 22.18 or later, and [uv](https://docs.astral.sh/uv/), which runs BMAD's `tickets.py`.
   Telling whether a landed pull request conflicts with `main` takes git 2.41 or later. With an older
   git the rest of lanes works, and `lanes status` says that it could not tell.
-- A BMAD 7 project that is installed (`npx bmad-method install`) and set up (say "bmad setup" in
-  your coding agent), with `main` on the shared remote already.
+- A BMAD project, version 7.3.0 or later, that is installed (`npx bmad-method install`) and set up (say
+  "bmad setup" in your coding agent), with `main` on the shared remote already. On an older BMAD 7,
+  update it first: [UPGRADING.md](UPGRADING.md) has the steps.
 - GitHub. Claims, readiness, status and events use plain git and work against any single shared
   remote, but opening pull requests and protecting `main` are built for GitHub only
   (`LANES_HOST=none` turns those calls off). Making the gate a required check takes a public
@@ -202,11 +203,11 @@ Claude may run. [plugin/README.md](plugin/README.md) has the rest.
 step; `/lanes:start` does the same from Claude Code, and runs only when you type it. It reads the
 bmad-lanes version origin/main pins, prints the Claude and GitHub accounts the lane will run as,
 makes the lane's worktree if it is missing, claims the ticket in your shell, and opens Claude Code
-in the lane on `/bmad-build-auto ticket <ticket>`. A refused claim stops it there, with nothing
-opened. `--human` claims as a person and runs `/bmad-build`; `start <lane> --loop` runs the dev
-agent's unattended loop, which claims each ticket itself; `--dry-run` prints what it would do. A
-ticket outside BMAD's active initiative, such as a standalone story in its `backlog/`, needs
-`--initiative <folder>` and bmad-lanes 1.5.0 or later: `start alpha 1 --initiative backlog`.
+in the lane on `/bmad-agent-dev auto ticket <ticket>`. A refused claim stops it there, with nothing
+opened. `--human` claims as a person and leaves out `auto`, so the agent works with you in the chat;
+`start <lane> --loop` has her build the ready tickets one after another, claiming each as she reaches
+it; `--dry-run` prints what it would do. A ticket outside BMAD's active initiative, such as a
+standalone story in its `backlog/`, needs `--initiative <folder>`: `start alpha 1 --initiative backlog`.
 
 To reopen a lane whose terminal you closed, run the same command again: it opens a new session on the
 claim the lane still holds. From 1.5.2, `start` opens nothing in a lane that has a Claude Code session
@@ -253,8 +254,8 @@ debugging inspector on port 9229 by default, under `vite preview` as well as `vi
 end-to-end tests in two lanes at once failed on it with `EADDRINUSE 127.0.0.1:9229`. Its
 `inspectorPort` option moves the inspector or disables it.
 
-`start` needs the project on bmad-lanes 1.1.0 or later. Each lane draws on your Claude plan's usage,
-and lanes on one account share its usage windows.
+`start` needs the project on bmad-lanes 1.6.0 or later, which needs BMAD 7.3.0 or later. Each lane
+draws on your Claude plan's usage, and lanes on one account share its usage windows.
 
 ## Several accounts
 
@@ -437,7 +438,7 @@ bounds a lane and what does not, how it sends the GitHub token, and how to repor
 
 | Where | What |
 |---|---|
-| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0010 record what changed as it was built and field-tested |
+| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0012 record what changed as it was built and field-tested |
 | [SECURITY.md](SECURITY.md) | what bmad-lanes writes and runs, what bounds a lane, the GitHub token, and reporting a vulnerability |
 | [UPGRADING.md](UPGRADING.md) | releases that ask for more than `update`, and the move from bmad-beads-template v0.5 |
 | [plugin/README.md](plugin/README.md) | the Claude Code plugin |
@@ -452,7 +453,7 @@ bounds a lane and what does not, how it sends the GitHub token, and how to repor
 git clone https://github.com/chhudson/bmad-lanes.git
 cd bmad-lanes
 npm ci
-npm test            # the first run installs BMAD 7.2.1, which needs the network
+npm test            # the first run installs BMAD 7.3.0, which needs the network
 npm run typecheck
 ```
 

@@ -137,6 +137,9 @@ test("rules: BMAD's developer agent claims, renews and lands, in both of her mod
   assert.match(facts, /never approve, merge or arm auto-merge/);
   assert.match(facts, /\.lanes\/lanes heartbeat` at least every 10 minutes/, "the renewal fact states the budget");
   assert.match(facts, /ORCHESTRATE.{0,40}only the one ticket this lane holds/, "an epic takes several lanes, not one");
+  // Field test, 2026-12-23: BMAD 7.3.0 asks for the ticket's "exact id" in the result file. An agent
+  // wrote the ref, `1.1`, and tickets.py no longer knew the file: `mark` failed, and it read as unbuilt.
+  assert.match(facts, /keep the `ticket:` line that `tickets\.py mark` wrote/);
 
   // One skill serves a person and an unattended run, so its one step says which claim is whose.
   const steps = JSON.stringify(agent["activation_steps_append"]);
@@ -148,7 +151,9 @@ test("rules: BMAD's developer agent claims, renews and lands, in both of her mod
   assert.match(steps, /never mark the ticket `blocked` for this/);
   assert.match(steps, /`plan_checkpoint` is true/, "BMAD reads it only in autonomous mode");
 
-  landsWithoutAsking("bmad-agent-dev", String(surface(dev, "workflow")["on_complete"]));
+  const land = String(surface(dev, "workflow")["on_complete"]);
+  landsWithoutAsking("bmad-agent-dev", land);
+  assert.match(land, /`tickets\.py find <ref>` prints status `built`/, "BMAD's own reading decides, as the ticket gate's does");
 
   // BMAD drops a key it does not know with only a warning, so read what she is really given.
   for (const interactive of [true, false]) {
@@ -175,6 +180,7 @@ test("rules: LANES on the developer agent's menu is the loop that start --loop o
   assert.match(loop, /Never start a worker as a new `claude` process/);
   // ADR 0012: a ticket that ends blocked leaves its edits uncommitted, and a claim would carry them along.
   assert.match(loop, /Anything else ends the loop/);
+  assert.doesNotMatch(loop, /pull request from `\.lanes\/lanes status`/, "status names no pull request; land's output does");
   assert.match(loop, /never stash, discard or carry them to another ticket/);
   assert.match((await rendered(o, false))["workflow"] ?? "", /^- `LANES`: /m, "autonomous mode offers it, as start --loop needs");
 });

@@ -28,7 +28,7 @@ push from any of the clone's worktrees. Neither ever runs a file from the checko
 can change what runs on push. An existing pre-push hook, or hooks kept elsewhere with
 `core.hooksPath`, are left alone. The guard refuses pushes to main and to `refs/claims/`; it
 catches mistakes, and `git push --no-verify` skips it. The `rules.toml` section is instructions to BMAD's
-build skills: run `.lanes/lanes claim`, `heartbeat` and `land` at set points. Review it like
+skills: run `.lanes/lanes claim`, `heartbeat` and `land` at set points. Review it like
 code, since an agent follows it. The `.gitattributes` line uses git's built-in `union` merge
 driver for `deferred-work.md`, which runs no script. They never
 commit, push or overwrite a file edited by hand without `--force`, and never write through a
