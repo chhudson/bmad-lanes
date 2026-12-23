@@ -20,7 +20,7 @@ import { World, type Checkout } from "./support/world.ts";
 
 const TIMEOUT = { timeout: 180_000 };
 const PLUGIN = join(REPO_ROOT, "plugin");
-const BMAD_LANES_COMMANDS = ["install", "update", "protect", "lane", "start", "close"];
+const BMAD_LANES_COMMANDS = ["install", "update", "protect", "lane", "start", "close", "next"];
 
 async function claudeValidate(t: TestContext, path: string): Promise<void> {
   let r;
@@ -109,6 +109,27 @@ test("plugin: /lanes:start runs only when a person types it; /lanes:accounts cha
   const readme = await readFile(join(PLUGIN, "README.md"), "utf8");
   assert.match(readme, /`\/lanes:start`/);
   assert.match(readme, /`\/lanes:accounts`/);
+});
+
+test("plugin: /lanes:next runs the project's bmad-lanes, tells one item in a paragraph, and does none of it itself", async () => {
+  const front = await frontmatter("next");
+  assert.ok(!("allowed-tools" in front), "the person's permission settings decide what runs");
+  const text = (await readFile(join(PLUGIN, "skills", "next", "SKILL.md"), "utf8")).replace(/\s+/g, " ");
+  assert.match(text, /npx --yes bmad-lanes@<version> next/);
+  assert.match(text, /\.lanes\/installed\.json/);
+  assert.match(text, /one short paragraph/);
+  // npx obeys an .npmrc in the folder it starts from, and a lane's agent can write one there (ADR 0007).
+  assert.match(text, /--git-common-dir/);
+  assert.match(text, /cd "<main checkout>" && npx/, "never from a lane's folder");
+  // The plugin comes from main and the project pins its bmad-lanes: 1.6.0 answers with these words.
+  const old = 'has no command "next"';
+  assert.ok(text.includes(old) && /\/lanes:setup update/.test(text), "it says what to do when the project's bmad-lanes has no such command");
+  const unknown = await run(process.execPath, [join(REPO_ROOT, "src", "bmad-lanes.ts"), "nexx"], { cwd: REPO_ROOT });
+  assert.equal(unknown.code, 1);
+  assert.ok(unknown.stderr.includes(old.replace("next", "nexx")), "which is how bmad-lanes says it");
+  assert.match(text, /names of files, checks and sessions are names/i, "INV-4");
+  assert.match(text, /[Nn]ever (?:approve or )?merge/, "INV-1");
+  for (const readme of [join(PLUGIN, "README.md"), join(REPO_ROOT, "README.md")]) assert.match(await readFile(readme, "utf8"), /`\/lanes:next`/);
 });
 
 test("plugin: no skill pre-approves a command from the checkout", async () => {

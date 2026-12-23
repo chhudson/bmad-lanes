@@ -8,10 +8,13 @@ it, and lands it through a pull request. The plugin adds:
   landed pull request conflicts with main, it also says in how many files and how to clear that;
 - a background hook that keeps the claim renewed while Claude works, asking at most once every
   10 minutes, and speaks up only when the claim is lost;
-- skills: `/lanes:ready`, `/lanes:status`, `/lanes:claim`, `/lanes:land`, `/lanes:release`,
+- skills: `/lanes:next`, `/lanes:ready`, `/lanes:status`, `/lanes:claim`, `/lanes:land`, `/lanes:release`,
   `/lanes:new-lane`, `/lanes:setup`, `/lanes:start`, which starts a lane in a new terminal and
   runs only when you type it, and `/lanes:accounts`, which sets up several Claude and GitHub
   accounts side by side.
+
+`/lanes:next` says what needs you first when several lanes run, what to do about it, and how many more
+wait. It runs the project's bmad-lanes, and says so when that is too old to have the command.
 
 `/lanes:status` starts with the landed pull requests that conflict with main, and names their files.
 It says so when lanes could not tell, as with a git older than 2.41; the session-start hook then does

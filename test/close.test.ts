@@ -6,29 +6,20 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { closingLines, type LaneClosing } from "../src/close.ts";
 import { laneCacheOf } from "../src/lane.ts";
-import { FakeGitHub } from "./support/fake-github.ts";
-import { BRANCH, INITIATIVE, T, type TicketKey } from "./support/fixture.ts";
+import { BRANCH, INITIATIVE, T } from "./support/fixture.ts";
+import { bmadLanes, branchesHere, branchesOnOrigin, changeMain, everything, land, newLane, onGitHub, said, session, setup, type Setup } from "./support/lane-world.ts";
 import { expectOk } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
 import { check, run, sleep, type RunResult } from "./support/proc.ts";
-import { Stubs, type ClaudeSession } from "./support/stubs.ts";
-import { Checkout, World } from "./support/world.ts";
+import type { ClaudeSession } from "./support/stubs.ts";
+import { Checkout, type World } from "./support/world.ts";
 
 const TIMEOUT = { timeout: 240_000 };
-const BMAD_LANES = join(REPO_ROOT, "src", "bmad-lanes.ts");
-
-interface Setup {
-  w: World;
-  s: Stubs;
-  gitDir: string;
-  /** Where `start` puts the lanes' caches. */
-  caches: string;
-}
 
 interface Piece {
   kind: string;
@@ -49,36 +40,11 @@ interface Closing {
 
 type Closed = RunResult & { lanes: Closing[]; message: string };
 
-/** A world whose main has bmad-lanes installed and ignores `node_modules/`, with the stubs ready. */
-async function setup(t: TestContext): Promise<Setup> {
-  const w = await World.create();
-  t.after(() => w.dispose());
-  const installed = await run(process.execPath, [BMAD_LANES, "install", "--json"], { cwd: w.owner.dir, env: w.env });
-  assert.equal(installed.code, 0, installed.stdout + installed.stderr);
-  await appendFile(join(w.owner.dir, ".gitignore"), "\nnode_modules/\n*.log\n.claude/worktrees/\n");
-  await w.owner.commitAll("Install bmad-lanes");
-  await w.owner.git("push", "-q", "--no-verify", "origin", "main");
-  const s = await Stubs.create(join(w.root, "stubs"));
-  const uvCache = join(w.root, "uv-cache");
-  await symlink((await check("uv", ["cache", "dir"], { cwd: w.root, env: w.env })).trim(), uvCache);
-  for (const k of Object.keys(w.env)) if (/^CLAUDE/.test(k)) delete w.env[k];
-  Object.assign(w.env, { UV_CACHE_DIR: uvCache, XDG_CACHE_HOME: join(w.root, "xdg-cache"), npm_config_cache: join(w.root, "npm-cache") });
-  return { w, s, gitDir: join(realpathSync(w.owner.dir), ".git"), caches: join(w.root, "xdg-cache", "bmad-lanes", "lanes") };
-}
-
-function bmadLanes(x: Setup, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<RunResult> {
-  return run(process.execPath, [BMAD_LANES, ...args], { cwd: opts.cwd ?? x.w.owner.dir, env: { ...x.s.env(x.w.env), ...opts.env } });
-}
-
 async function close(x: Setup, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Closed> {
   const r = await bmadLanes(x, ["close", ...args, "--json"], opts);
   const json = JSON.parse(r.stdout || "{}") as { ok?: boolean; command?: string; dryRun?: boolean; lanes?: Closing[]; message?: string };
   assert.deepEqual([json.ok, json.command, json.dryRun], [r.code === 0, "close", args.includes("--dry-run")], said(r));
   return { ...r, lanes: json.lanes ?? [], message: json.message ?? "" };
-}
-
-function said(r: RunResult): string {
-  return `exit ${r.code}\n${r.stdout}${r.stderr}`;
 }
 
 /** What a person reads about `l`, whose JSON a test has at hand. */
@@ -91,36 +57,9 @@ function only(r: Closed): Closing {
   return r.lanes[0] as Closing;
 }
 
-async function newLane(x: Setup, name: string): Promise<Checkout> {
-  const r = await bmadLanes(x, ["lane", name, "--json"]);
-  assert.equal(r.code, 0, said(r));
-  return new Checkout(x.w, name, (JSON.parse(r.stdout) as { path: string }).path);
-}
-
-/** Claims, builds and lands `ticket` in `lane`, without merging it. Returns the commit landed. */
-async function land(lane: Checkout, ticket: TicketKey, edits: Record<string, string> = {}): Promise<string> {
-  expectOk(await lane.lanes("claim", ticket), "claim");
-  await lane.build(ticket, edits);
-  return expectOk(await lane.lanes("land"), "land").head;
-}
-
 /** The cache folder of `lane` in this world, whose XDG_CACHE_HOME is its own. */
 function cacheOf(x: Setup, lane: Checkout): string {
   return join(x.caches, basename(laneCacheOf(lane.dir)));
-}
-
-async function branchesHere(x: Setup): Promise<string[]> {
-  return (await x.w.owner.git("for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")).trim().split("\n");
-}
-
-async function branchesOnOrigin(x: Setup): Promise<string[]> {
-  return (await x.w.owner.git("ls-remote", "--heads", "origin")).trim().split("\n");
-}
-
-/** Everything `close` could remove, as one text: the worktrees, the branches here, and origin's. */
-async function everything(x: Setup): Promise<string> {
-  const caches = existsSync(x.caches) ? readdirSync(x.caches) : [];
-  return JSON.stringify([await x.w.owner.git("worktree", "list", "--porcelain"), await branchesHere(x), await branchesOnOrigin(x), caches], null, 1);
 }
 
 /** `close <lane>` refuses with exit 3, says all of `says`, and leaves everything as it was. */
@@ -156,17 +95,6 @@ async function renameMachine(w: World, name: string): Promise<void> {
   const patch = join(w.root, `hostname-${name}.mjs`);
   await writeFile(patch, `import os from "node:os";\nimport { syncBuiltinESMExports } from "node:module";\nos.hostname = () => ${JSON.stringify(name)};\nsyncBuiltinESMExports();\n`);
   w.env["NODE_OPTIONS"] = `--import=${patch}`;
-}
-
-/** The owner changes `rel` on main, after what merged. */
-async function changeMain(x: Setup, rel: string, content: string): Promise<void> {
-  const o = x.w.owner;
-  await o.git("fetch", "-q", "origin");
-  await o.git("checkout", "-q", "main");
-  await o.git("reset", "-q", "--hard", "origin/main");
-  await o.write(rel, content);
-  await o.commitAll(`Change ${rel} on main`);
-  await o.git("push", "-q", "--no-verify", "origin", "main");
 }
 
 test("close: a finished lane goes whole, after a squash merge whose lines main has changed since; --dry-run lists the same and removes nothing", TIMEOUT, async (t) => {
@@ -540,15 +468,6 @@ test("close: refuses a lane with another worktree inside it, and one whose branc
   assert.deepEqual(names(await closes(x, "with the main checkout off it", "b"), "branch"), [BRANCH[T.totals]]);
 });
 
-/** `x` with a fake GitHub as its host. */
-async function onGitHub(t: TestContext, x: Setup): Promise<FakeGitHub> {
-  const fake = new FakeGitHub("acme", "shop");
-  await fake.start();
-  t.after(() => fake.stop());
-  Object.assign(x.w.env, fake.env());
-  return fake;
-}
-
 test("close: refuses while a branch's pull request is open; when GitHub cannot say, origin's branches stay", TIMEOUT, async (t) => {
   const x = await setup(t);
   const fake = await onGitHub(t, x);
@@ -598,10 +517,6 @@ async function gitThat(x: Setup, script: string): Promise<NodeJS.ProcessEnv> {
   await writeFile(join(bin, "git"), `#!/bin/sh\nreal='${real}'\n${script}\nexec "$real" "$@"\n`);
   await chmod(join(bin, "git"), 0o755);
   return { PATH: `${bin}:${x.s.bin}:${x.w.env["PATH"] ?? ""}` };
-}
-
-function session(cwd: string, more: Partial<ClaudeSession> = {}): ClaudeSession {
-  return { pid: 4242, cwd, kind: "interactive", startedAt: Date.UTC(2026, 11, 22, 5, 18, 12), sessionId: "2c0e6f1e-0000-4000-8000-000000000000", name: `a · ticket ${T.totals}`, status: "idle", ...more };
 }
 
 test("close: refuses while a Claude Code session runs in the lane, or when Claude Code cannot say; without Claude Code it closes", TIMEOUT, async (t) => {
@@ -1053,7 +968,7 @@ test("close: a lane detached at the commit that landed, its branch deleted here,
 });
 
 test("close: the installer's help lists it", async () => {
-  const r = await run(process.execPath, [BMAD_LANES, "--help"], { cwd: REPO_ROOT });
+  const r = await run(process.execPath, [join(REPO_ROOT, "src", "bmad-lanes.ts"), "--help"], { cwd: REPO_ROOT });
   assert.equal(r.code, 0);
   assert.match(r.stdout, /^ {2}close \[<lane>\] \[--dry-run\]/m);
 });

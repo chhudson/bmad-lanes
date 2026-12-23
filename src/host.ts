@@ -5,7 +5,7 @@
  * Built so far: opening the lane's pull request or marking it ready for review (`land`);
  * listing the open pull requests, which decides whether a `landing` claim still lives (ADR 0003) and
  * whether `bmad-lanes close` may delete a branch (ADR 0013); and listing them with their checks, for
- * `watch` (ADR 0013).
+ * `watch` and `bmad-lanes next` (ADR 0013).
  * Protecting main is a ruleset, set by `bmad-lanes protect`. Not built: arming auto-merge (tier-1
  * agents never do, ADR 0001), and posting a status check, which nothing needs yet: the gate's own
  * job reports one.

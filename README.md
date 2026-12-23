@@ -24,6 +24,7 @@ Looking for the BMAD 6 and beads template? It is v0.x, on the
 - [The Claude Code plugin](#the-claude-code-plugin)
 - [Starting a lane](#starting-a-lane)
 - [After a lane lands](#after-a-lane-lands)
+- [When several lanes run](#when-several-lanes-run)
 - [Closing a lane](#closing-a-lane)
 - [Several accounts](#several-accounts)
 - [Holding a ticket back](#holding-a-ticket-back)
@@ -187,6 +188,7 @@ guarded; the plugin saves steps.
 | `/lanes:setup` | runs `install`, or `update`, after showing you its dry run |
 | `/lanes:start` | starts a lane in a new terminal (below) |
 | `/lanes:new-lane` | makes a lane's worktree |
+| `/lanes:next` | says what needs you first, what to do about it, and how many more wait ([below](#when-several-lanes-run)) |
 | `/lanes:ready` | lists the tickets ready to start, and which lanes hold the rest |
 | `/lanes:status` | shows every claim, starting with the landed pull requests that conflict with `main`: which lane holds which ticket, and what waits to land |
 | `/lanes:claim` | claims a ticket for this lane |
@@ -294,7 +296,7 @@ What this does not cover:
 
 - Each wake is a turn on your Claude plan, over the whole conversation so far.
 - A closed session watches nothing, and `start` opens no new one on a ticket that has landed. The `--loop`
-  session does not watch what it landed.
+  session does not watch what it landed. [`next`](#when-several-lanes-run) shows you what they miss.
 - Claude Code stops background commands when the machine runs short of memory and the session has been
   idle for 30 minutes.
 - A lane opened with `--terminal bg` can stop watching sooner. Claude Code may stop an idle background
@@ -304,6 +306,47 @@ What this does not cover:
   session that was stopped, nothing does.
 - A fine-grained personal access token cannot read check runs, which is what GitHub Actions reports. With
   one, the agent does not hear that they failed, and `watch` names `checks` in `unread`.
+
+## When several lanes run
+
+`npx bmad-lanes@<version> next`, run in the main checkout, says what needs you first, what to do about it,
+and how many more wait. `/lanes:next` does the same from Claude Code. It changes nothing.
+
+```console
+$ npx bmad-lanes@<version> next
+First, a session that waits for you:
+  ticket  2.1 of initiative-shop
+  lane    beta, in /you/shop/.lanes/worktrees/beta
+  why     its session waits for you: input needed
+  do      go back to its session "beta · ticket 2.1" (process 4242, waiting, since 2026-12-22 05:18 UTC) and answer it
+1 more: 1 pull request to merge (--json gives each in full)
+```
+
+It goes through these in order:
+
+| Comes | What waits | What it says to do |
+|---|---|---|
+| first | a lane whose session asks you something | go to that session. Claude Code says what kind of thing it waits for, and never the question |
+| second | a pull request without a conflict and without a check that failed or still runs, from any lane of the project | merge it, after "Update branch" when `main` has moved on. It says when a check was cancelled and has to run again first, and when none ran. The one that most waiting tickets come after is first, then the one that landed first |
+| third | a lane that stopped: nobody works in it, and its ticket has not landed or its pull request failed a check or conflicts | go back to its session, or open one |
+| last | a finished lane | `close` it, once its session is closed |
+
+What is not for you to do now it lists apart: a failed check or a conflict that a session is at work on, or
+whose lane is not in this clone, and pull requests whose checks still run. When nothing waits, it names the
+tickets that are ready to start. When it cannot read something, such as the sessions, it says so and goes on
+with the rest. Only when your remote cannot be reached does it give nothing, with exit 4.
+
+Some things it cannot know, or leaves out:
+
+- A question the agent asks in plain text ends her turn, so that lane is listed as one that stopped.
+- It sees the sessions of one Claude account, the one your shell uses (`CLAUDE_CONFIG_DIR`). A lane at work
+  under another account looks as if it had stopped. In Claude Code's sandbox it sees none, and says so.
+- When a check has just failed, the lane can be listed as stopped for a minute, until its `watch` wakes it.
+- `start` opens no session on a ticket whose pull request is open, so for one of those `next` has you open
+  Claude Code yourself. That session runs under your own settings, not under the lane policy.
+- It does not list a draft as a pull request to merge. A failed check or a conflict on one is still listed.
+- It does not list a lane whose ticket has merged but which still holds a file or a commit of its own.
+  `close <lane>` refuses such a lane, and says why.
 
 ## Closing a lane
 
@@ -447,7 +490,7 @@ your host has them. bmad-lanes takes no part in that.
 
 ## Commands
 
-`npx bmad-lanes <command>` sets a project up, and starts and closes lanes; `--help` lists every option.
+`npx bmad-lanes <command>` sets a project up, starts and closes lanes, and says what needs you; `--help` lists every option.
 
 | Command | What it does |
 |---|---|
@@ -456,6 +499,7 @@ your host has them. bmad-lanes takes no part in that.
 | `lane <name>` | make a lane: a worktree in `.lanes/worktrees/<name>`, at a fresh `origin/main` |
 | `start <lane> <ticket>` | make the lane if need be, claim the ticket, and open Claude Code on it |
 | `close [<lane>]` | take a finished lane down: its worktree, its landed branches and its caches. Without a name, every finished lane |
+| `next` | say what needs you first when several lanes run, and how many more wait; `--json` gives each in full |
 | `remove-v0` | take bmad-beads-template v0 out of a project ([UPGRADING.md](UPGRADING.md)) |
 
 `.lanes/lanes <verb>` is the coordination command, which `install` writes into the project and pins
@@ -553,7 +597,7 @@ TypeScript in `src/` directly, so `node src/cli.ts <verb>` (the `lanes` command)
 
 | Folder | What it holds |
 |---|---|
-| `src/` | both commands. `lanes` is `cli.ts`, `verbs.ts` and `watch.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts`, `start.ts` and `close.ts` |
+| `src/` | both commands. `lanes` is `cli.ts`, `verbs.ts` and `watch.ts`, with `claims.ts` for the claim refs, `bmad.ts` for `tickets.py` and `github.ts` for GitHub's API; the installer is `bmad-lanes.ts`, with `install.ts`, `protect.ts`, `worktree.ts`, `start.ts`, `close.ts` and `next.ts` |
 | `assets/` | what `install` writes into a project: the gate's workflow, `.lanes/lanes`, the pre-push guard and the marked sections |
 | `plugin/` | the Claude Code plugin: skills, and hooks in TypeScript |
 | `test/` | the acceptance suite and the tests of each part |

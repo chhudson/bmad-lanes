@@ -113,7 +113,7 @@ export class CloseStopped extends Error {
 }
 
 /** A lane of this clone, with its claims. */
-interface Subject {
+export interface Subject {
   tree: Worktree;
   name: string;
   /** Null when the lane's folder or its `.git` file is gone, or git cannot read the lane. */
@@ -185,8 +185,7 @@ async function closeLanes(cwd: string, o: CloseOptions, r: CloseResult): Promise
   const here = await openLane(clone.root);
   if (real(here.commonDir) !== real(clone.gitDir)) throw new Failed("error", `${clone.root} is not a main checkout: its git folder is ${here.commonDir}. Run close in the main checkout`);
 
-  const folder = real(join(clone.root, WORKTREES));
-  const lanes = (await worktrees(here)).filter((w) => real(dirname(w.path)) === folder);
+  const lanes = await laneWorktrees(here, clone);
   const chosen = o.lane === null ? lanes : lanes.filter((w) => basename(w.path) === o.lane);
   if (o.lane !== null && chosen.length === 0) {
     const names = lanes.map((w) => basename(w.path)).join(", ");
@@ -194,10 +193,7 @@ async function closeLanes(cwd: string, o: CloseOptions, r: CloseResult): Promise
   }
   if (chosen.length === 0) return;
 
-  const subjects: Subject[] = [];
-  for (const tree of chosen) subjects.push(await subjectAt(tree, clone));
-  await sync(here);
-  await giveClaims(here, subjects);
+  const subjects = await subjectsAt(chosen, here, clone);
   const shared = await readShared(here, subjects);
   for (const s of subjects) {
     const l: LaneClosing = { lane: s.name, path: s.tree.path, unfinished: [], removed: [], left: [], failure: null, ignored: [], notes: [], byHand: [] };
@@ -210,6 +206,21 @@ async function closeLanes(cwd: string, o: CloseOptions, r: CloseResult): Promise
     }
     o.done(l);
   }
+}
+
+/** The worktrees that are lanes: those git records directly in the main checkout's `.lanes/worktrees/`. */
+export async function laneWorktrees(here: Lane, clone: Clone): Promise<Worktree[]> {
+  const folder = real(join(clone.root, WORKTREES));
+  return (await worktrees(here)).filter((w) => real(dirname(w.path)) === folder);
+}
+
+/** The lanes at `trees`, each with its claims as origin has them now: this fetches origin's main and claims. */
+export async function subjectsAt(trees: readonly Worktree[], here: Lane, clone: Clone): Promise<Subject[]> {
+  const subjects: Subject[] = [];
+  for (const tree of trees) subjects.push(await subjectAt(tree, clone));
+  await sync(here);
+  await giveClaims(here, subjects);
+  return subjects;
 }
 
 /**
@@ -403,7 +414,7 @@ async function headOf(lane: Lane): Promise<string> {
  * plan gives a ticket that landed. Anyone who can push can write a claim, so one that names another
  * branch, main say, is no reason to delete that.
  */
-function namesLaneBranch(c: StoredClaim, landed: ReadonlyMap<string, string>): boolean {
+export function namesLaneBranch(c: StoredClaim, landed: ReadonlyMap<string, string>): boolean {
   const slash = c.branch.lastIndexOf("/");
   const epic = landed.get(`${c.initiative}/${c.ticket}`) ?? c.branch.slice(0, slash);
   return slash > 0 && epic === c.branch.slice(0, slash) && c.branch.startsWith(`${c.ticket.slice(c.ticket.lastIndexOf(".") + 1)}-`, slash + 1);
@@ -523,7 +534,7 @@ async function commitsBeyond(git: Git, tip: string, others: readonly string[]): 
  * written, which would run here outside the lane's sandbox. git hands these settings on to the
  * `git status` that `git worktree remove` starts.
  */
-const RUN_NOTHING_OF_THE_LANES = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+export const RUN_NOTHING_OF_THE_LANES = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 
 /** Settings of the person's under which `git status` could take a changed file for an unchanged one; `core.fsmonitor` is one more. */
 const SEE_EVERY_CHANGE = ["core.untrackedCache=false", "core.trustctime=true", "core.checkStat=default"].flatMap((c) => ["-c", c]);
@@ -716,13 +727,17 @@ function words(stderr: string): string {
 
 const short = (sha: string): string => sha.slice(0, 7);
 
-/**
- * A name for a terminal, from a file or a claim whose author chose it: with control, format and
- * line-breaking characters it is quoted and they are escaped.
- */
+/** Control, format and line-breaking characters. */
+const ODD = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+/** A name somebody else chose, in quotes, with every odd character escaped. */
+export function quoted(name: string): string {
+  return JSON.stringify(name).replace(ODD, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
+}
+
+/** A name for a terminal, from a file or a claim whose author chose it: `quoted` when it has an odd character. */
 export function shown(name: string): string {
-  const odd = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-  return odd.test(name) ? JSON.stringify(name).replace(odd, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`) : name;
+  return name.search(ODD) < 0 ? name : quoted(name);
 }
 
 /** What went wrong with a lane, when a removal failed or git could not read the lane. */

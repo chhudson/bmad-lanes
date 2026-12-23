@@ -51,8 +51,9 @@ guard, and sections of AGENTS.md, BMAD's `rules.toml` (so its developer agent cl
 lands), `.gitattributes` and `.gitignore`. `bmad-lanes protect` makes the gate a required check on
 main, `bmad-lanes lane <name>` makes a lane worktree, and `bmad-lanes start` opens Claude Code in one
 under the lane policy (ADR 0007), on BMAD's developer agent (ADR 0012). `bmad-lanes close` takes a
-finished lane down (ADR 0013). The Claude Code plugin `lanes` is in `plugin/`. The release steps, and a
-record of every release, are in `docs/release-checklist.md`.
+finished lane down, and `bmad-lanes next` says what needs the person first (ADR 0013). The Claude Code
+plugin `lanes` is in `plugin/`. The release steps, and a record of every release, are in
+`docs/release-checklist.md`.
 
 ## Rules
 

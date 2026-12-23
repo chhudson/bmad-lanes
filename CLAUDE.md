@@ -20,11 +20,11 @@ what loads it: Claude Code reads `AGENTS.md` on its own only when there is no `C
   (`tickets.py` and snapshots of a commit),
   `src/lane.ts` (lane id, port, branch name), `src/host.ts` (host adapters: `github`, the default,
   and `none`), `src/github.ts` (GitHub's REST and GraphQL APIs over fetch), `src/bmad-lanes.ts`
-  with `src/install.ts`, `src/protect.ts`, `src/worktree.ts`, `src/start.ts`, `src/close.ts` and
+  with `src/install.ts`, `src/protect.ts`, `src/worktree.ts`, `src/start.ts`, `src/close.ts`, `src/next.ts` and
   `src/remove-v0.ts` (the installer, `protect`, `lane`, which makes a lane worktree, `start`, which
-  opens one, `close`, which takes a finished one down, and `remove-v0`, which takes
-  bmad-beads-template v0 out of a project); `src/clone.ts` checks git's pointer files for `start`
-  and `close` before they run git. `assets/` holds what the installer
+  opens one, `close`, which takes a finished one down, `next`, which says what needs the person first, and
+  `remove-v0`, which takes bmad-beads-template v0 out of a project); `src/clone.ts` checks git's pointer
+  files for `start`, `close` and `next` before they run git. `assets/` holds what the installer
   writes into projects: the ticket-gate workflow, `.lanes/lanes`, and the sections for AGENTS.md,
   BMAD's `_bmad/custom/rules.toml` and `.gitattributes`; and `v0-files.json`, every version v0
   shipped of the files `remove-v0` removes only when unedited. A rule may set only keys the target
@@ -33,7 +33,7 @@ what loads it: Claude Code reads `AGENTS.md` on its own only when there is no `C
   version in `.lanes/installed.json`. `.lanes/lanes` runs that published version; `src/` is the next
   one, so `node src/cli.ts` in a lane tries unreleased code on real claims. `npx bmad-lanes@<version>`
   fails here when the checkout is at that version ("command not found"): type
-  `npx --prefix .lanes bmad-lanes@<version> <command>`, for `start`, `lane`, `close`, `update` and `protect`,
+  `npx --prefix .lanes bmad-lanes@<version> <command>`, for `start`, `lane`, `close`, `next`, `update` and `protect`,
   and in place of the command a `lanes` skill gives. After a release, run its `update` here.
 - Dependabot also bumps the actions in `.github/workflows/lanes-gate.yml`, which `update` then
   refuses to rewrite as edited by hand. Make the same bump in `assets/github/workflows/`, and give
