@@ -23,7 +23,7 @@ by hand. Without a name it closes every finished lane and says why the others st
 - `src/host.ts`, `src/github.ts`: the list of open pull requests carries each one's address, and still works
   after a repository was renamed (below). `src/verbs.ts`: `worktrees` also gives the commit and the lock,
   and `landedOnMain` the epic.
-- `test/close.test.ts` (new, 25 tests), `test/support/fake-github.ts`.
+- `test/close.test.ts` (new, 26 tests), `test/support/fake-github.ts`.
 - `README.md`, `SECURITY.md`, `test/README.md`, `AGENTS.md`, `CLAUDE.md`.
 
 `src/contract.ts` is unchanged. The release that carries this is a minor one, as the epic says.
@@ -56,6 +56,7 @@ by hand. Without a name it closes every finished lane and says why the others st
 | 4. What a failure says | ignored files "went" though nothing had; what is gone not named | reworded |
 | 5. First review | six tests, such as `a file in the folder of a submodule that is not there: exit 0` | fixed |
 | 6. Gap sweep | five tests, such as `the branch is being rebased in the main checkout: exit 0` | fixed |
+| 7. Security review of the commit | `.husky/_/post-index-change in a`: a hook the lane carried ran, twice | hooks and file system monitor off |
 
 Two mistakes were in the tests: an edit within the second in which git had read the file (git compares
 change times by the second), and a branch name that clashed with another.
@@ -74,6 +75,7 @@ All on 2026-12-23, with git 2.54.0, Node 26.15.0 and Claude Code 2.1.357 on macO
 | When it cannot delete a file, it still drops its record of the worktree | scratch repository |
 | `update-ref -d <ref> <old>` deletes only at that commit; without `--no-deref` it deletes a symbolic ref's target | `git-update-ref(1)`; scratch repository |
 | `--ignored=matching` gives an ignored folder as one entry; `--ignore-submodules=dirty` starts no git inside a submodule | `git-status(1)`; a planted `core.fsmonitor` that did not run |
+| A relative `core.hooksPath` is taken from the folder git works in, and `-c core.hooksPath=/dev/null` turns hooks off, also in the `git status` that `git worktree remove` starts | `git-config(1)`; the test |
 | `push --force-with-lease=<ref>:<commit>` refuses to delete a branch that has moved | scratch repository |
 | In Claude Code's sandbox `claude agents --json` exits 0 and leaves out every live session | here: this session was not in it |
 | Claude Code sets `CLAUDE_PID` to its own process id in the commands it runs | code.claude.com/docs/en/env-vars |
@@ -89,39 +91,39 @@ Tests are in `test/close.test.ts`, named by line; code is `src/close.ts` unless 
 
 | ID | Implementation | Executed Test / Command | Observed Result |
 | --- | --- | --- | --- |
-| REQ-01 | `takeDown` :628 | :172 | worktree gone, exit 0 |
-| REQ-02 | `takeDown` :628 | :172, :247 | both tickets' branches gone here |
-| REQ-03 | `deleteOnOrigin` :678 | :172, :247 | gone from origin; one already gone is no error |
+| REQ-01 | `takeDown` :636 | :172 | worktree gone, exit 0 |
+| REQ-02 | `takeDown` :636 | :172, :247 | both tickets' branches gone here |
+| REQ-03 | `deleteOnOrigin` :686 | :172, :247 | gone from origin; one already gone is no error |
 | REQ-04 | `laneCacheOf`, `src/lane.ts` | :172 | that lane's cache gone, another's kept |
 | REQ-05 | `closeLanes` :180 | :263, :701 | the finished one closed, also beside one git cannot read |
-| REQ-06 | `closingLines` :733 | :217, :263 | each other lane with its reason |
+| REQ-06 | `closingLines` :741 | :217, :263 | each other lane with its reason |
 | REQ-07 | `closeLanes` :180 | :263 | worktrees outside, or deeper, neither closed nor listed |
 | REQ-08 | `giveClaims` :249 | :290 | closed; claims under the machine's old name count |
 | REQ-09 | `checkCommits` :481 | :319, :363 | exit 3 with the branch, for each case of the table |
 | REQ-10 | `checkClaims` :421 | :401 | exit 3 with the ticket; closed once its branch is deleted here |
 | REQ-11 | `checkClaims` :421 | :416 | held, landing, expired and reverted refused; an old one without a branch here does not count |
-| REQ-12 | `filesNotCommitted` :535 | :438, :921 | exit 3 with the files, also when settings, index flags or a submodule hide them |
+| REQ-12 | `filesNotCommitted` :543 | :438, :921 | exit 3 with the files, also when settings, index flags or a submodule hide them |
 | REQ-13 | `checkWorktrees` :357 | :520 | exit 3, the inner one named and intact |
 | REQ-14 | `checkClaims` :421 | :552 | exit 3 with the pull request's address |
 | REQ-15 | `closeOne` :287 | :552 | closed; origin's branch left, and said |
-| REQ-16 | `closingLines` :733 | every refusal, by the helper `refuses` | what settles it, and `git worktree remove` by hand |
-| REQ-17 | `checkSessions` :600 | :607 | exit 3 with name, process, state and start |
-| REQ-18 | `checkSessions` :600 | :607; the dry run below | exit 3, "could not check" |
-| REQ-19 | `filesNotCommitted` :535 | :172 | `node_modules/` and `app/debug.log` listed |
-| REQ-20 | `movedOnOrigin` :623 | :644 | closed; origin's branch left, and said |
-| REQ-21 | `takeDown` :628 | :663, :718 | exit 1 with what is gone, what is left and git's words |
+| REQ-16 | `closingLines` :741 | every refusal, by the helper `refuses` | what settles it, and `git worktree remove` by hand |
+| REQ-17 | `checkSessions` :608 | :607 | exit 3 with name, process, state and start |
+| REQ-18 | `checkSessions` :608 | :607; the dry run below | exit 3, "could not check" |
+| REQ-19 | `filesNotCommitted` :543 | :172 | `node_modules/` and `app/debug.log` listed |
+| REQ-20 | `movedOnOrigin` :631 | :644 | closed; origin's branch left, and said |
+| REQ-21 | `takeDown` :636 | :663, :718 | exit 1 with what is gone, what is left and git's words |
 | REQ-22 | `checkedClone`, `src/clone.ts` | :807 | refused, and a recording git was never run |
 | REQ-23 | `closeLanes` :180, `onOrigin` :274 | :839 | exit 4, nothing removed, also when origin drops out between two reads |
 | REQ-24 | `mainCheckoutAround`, `src/clone.ts` | :839 | exit 1 with the main checkout's path |
 | REQ-25 | `closeLanes` :180 | :839 | exit 1 with the lanes there are |
 | REQ-26 | `closeOne` :287 | :172 | the same list, nothing removed |
 | INV-1 | no call approves or merges | reading | holds |
-| INV-2 | the checks above, and compare-and-delete on each branch | :319 to :520, :765, :921, :981 | nothing lost, also when a lane changes while `close` runs |
+| INV-2 | the checks above, and compare-and-delete on each branch | :319 to :520, :765, :921, :1012 | nothing lost, also when a lane changes while `close` runs |
 | INV-3 | `src/contract.ts` unchanged | the acceptance suite | pass |
 | INV-5 | `Shared.openKnown`, `trouble`, `sessionsIn` | :552, :607, :839 | not knowing is said, never read as clean |
 | OKR-1 | the three "Can I close this session?" messages of #159 have a command | none | NOT VERIFIED: the owner counts after the release (REQ-71) |
 
-Full suite after the last edit: 233 passed, 0 failed, 2 `todo` by design (235 tests, run in three parts side by side). `npm run typecheck` is clean.
+Full suite after the last edit: 234 passed, 0 failed, 2 `todo` by design (236 tests, run in three parts side by side). `npm run typecheck` is clean.
 
 By hand, as the story's Verify line asks: a scratch project with a bare remote, one lane landed and
 squash-merged, another building. `close` took the first down and named the other;
@@ -144,6 +146,9 @@ name another epic's branch; a renamed GitHub repository read as having no open p
 
 Fixed after the sweep: advice to `reset --hard`, which would have thrown away an uncommitted edit (now
 `--keep`); wrong advice for submodules; a branch another checkout is rebasing; three false statements.
+
+Fixed after landing, from an automated security review of the commit: where the clone's config names hooks or a
+file system monitor by a relative path, as husky does, `close` ran the lane's copy of them outside its sandbox.
 
 Rejected, each as the ticket has it:
 

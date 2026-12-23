@@ -91,9 +91,11 @@ one.
   sessions, and none at all from inside Claude Code's sandbox. There the list lacks the session that
   runs `close`, which is how `close` knows not to rely on it.
 
-It also runs git in the lane's worktree (`status`, `ls-files` and reads of its refs), under the clone's
-config with any file system monitor turned off. It keeps git out of submodules, where a lane's agent
-could have left a repository with a config of its own.
+It also runs git in the lane's worktree (`status`, `ls-files`, `update-index` on a copy of the index, and
+reads of its refs) under the clone's config, with hooks and any file system monitor turned off: a relative
+`core.hooksPath`, such as husky's, names files in the lane, which its agent can have written. It keeps git
+out of submodules, where that agent could have left a repository with a config of its own. A filter the
+clone's config names still runs, as in any `git status`, so name none by a relative path.
 
 ## What bounds a lane
 

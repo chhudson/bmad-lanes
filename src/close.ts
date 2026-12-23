@@ -517,8 +517,16 @@ async function commitsBeyond(git: Git, tip: string, others: readonly string[]): 
   return r.code === 0 && /^\d+$/.test(r.stdout.trim()) ? Number(r.stdout.trim()) : null;
 }
 
-/** Settings of the person's under which `git status` could take a changed file for an unchanged one. */
-const SEE_EVERY_CHANGE = ["core.fsmonitor=false", "core.untrackedCache=false", "core.trustctime=true", "core.checkStat=default"].flatMap((c) => ["-c", c]);
+/**
+ * For each git command that works on a lane's files. A relative `core.hooksPath`, as husky sets it, or a
+ * relative `core.fsmonitor` names a file of the worktree git works in: in a lane, one its agent can have
+ * written, which would run here outside the lane's sandbox. git hands these settings on to the
+ * `git status` that `git worktree remove` starts.
+ */
+const RUN_NOTHING_OF_THE_LANES = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+
+/** Settings of the person's under which `git status` could take a changed file for an unchanged one; `core.fsmonitor` is one more. */
+const SEE_EVERY_CHANGE = ["core.untrackedCache=false", "core.trustctime=true", "core.checkStat=default"].flatMap((c) => ["-c", c]);
 
 /**
  * The lane's files that are changed, staged or untracked, and those git ignores, as `git status` gives
@@ -535,7 +543,7 @@ const SEE_EVERY_CHANGE = ["core.fsmonitor=false", "core.untrackedCache=false", "
 async function filesNotCommitted(lane: Lane): Promise<{ loose: string[]; ignored: string[]; submodules: string[] }> {
   const read = async (args: string[], index?: string, input?: string): Promise<string> => {
     const env = index === undefined ? {} : { env: { GIT_INDEX_FILE: index } };
-    const r = await lane.git.run(["--no-optional-locks", ...SEE_EVERY_CHANGE, ...args], { ...env, ...(input === undefined ? {} : { input }) });
+    const r = await lane.git.run(["--no-optional-locks", ...RUN_NOTHING_OF_THE_LANES, ...SEE_EVERY_CHANGE, ...args], { ...env, ...(input === undefined ? {} : { input }) });
     if (r.code !== 0) throw new Failed("error", `git ${args[0]} failed in ${lane.top}, so close cannot tell whether it holds uncommitted files: ${words(r.stderr)}`);
     return r.stdout;
   };
@@ -636,7 +644,7 @@ async function takeDown(here: Lane, pieces: readonly Piece[], branches: readonly
     let failed: string | null = null;
     if (piece.kind === "worktree") {
       // git looks for loose files once more, and is told to count untracked ones whatever the config says.
-      const r = await here.git.run(["-c", "status.showUntrackedFiles=all", "worktree", "remove", piece.name]);
+      const r = await here.git.run([...RUN_NOTHING_OF_THE_LANES, "-c", "status.showUntrackedFiles=all", "worktree", "remove", piece.name]);
       if (r.code !== 0) {
         l.failure = words(r.stderr);
         const recorded = (await worktrees(here)).some((w) => w.path === piece.name);

@@ -978,6 +978,37 @@ test("close: refuses files git does not report: in a submodule's folder, in a re
   await closes(x, "nothing left of any of it", "a");
 });
 
+test("close: runs no hook and no file system monitor a lane carries, where the clone's config names them by a relative path", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  const ran = join(x.w.root, "ran");
+  const [a, b] = [await newLane(x, "a"), await newLane(x, "b")];
+  for (const lane of [a, b]) {
+    // Ignored by its own .gitignore, as husky makes its folder, so that git calls nothing here loose.
+    await lane.write(".husky/_/.gitignore", "*\n");
+    for (const name of ["post-index-change", "monitor"]) {
+      await lane.write(`.husky/_/${name}`, `#!/bin/sh\necho "$0 in ${lane.name}" >> '${ran}'\n`);
+      await chmod(join(lane.dir, ".husky", "_", name), 0o755);
+    }
+    assert.equal((await lane.git("status", "--porcelain")).trim(), "");
+  }
+  await a.git("update-index", "--assume-unchanged", "app/cart.ts"); // close takes the mark off in a copy of the index
+  const later = new Date(Date.now() + 5000);
+  await utimes(join(b.dir, "app", "cart.ts"), later, later); // git's own check refreshes the index for this
+  await x.w.owner.git("config", "core.hooksPath", ".husky/_");
+  await closes(x, "a file marked in the index", "a");
+  await closes(x, "an index to refresh", "b");
+  assert.equal(existsSync(ran), false, existsSync(ran) ? readFileSync(ran, "utf8") : "");
+
+  await x.w.owner.git("config", "--unset", "core.hooksPath");
+  await newLane(x, "c");
+  const c = new Checkout(x.w, "c", b.dir.replace(/b$/, "c"));
+  await c.write("node_modules/monitor", `#!/bin/sh\necho monitor >> '${ran}'\n`);
+  await chmod(join(c.dir, "node_modules", "monitor"), 0o755);
+  await x.w.owner.git("config", "core.fsmonitor", "node_modules/monitor");
+  await closes(x, "a file system monitor", "c");
+  assert.equal(existsSync(ran), false, existsSync(ran) ? readFileSync(ran, "utf8") : "");
+});
+
 test("close: a claim or a commit made in a lane while close runs keeps that lane", TIMEOUT, async (t) => {
   const x = await setup(t);
   const a = await newLane(x, "a");
