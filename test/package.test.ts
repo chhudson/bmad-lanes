@@ -9,7 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CONTRACT_VERSION } from "../src/contract.ts";
+import { CONTRACT_VERSION, VERBS } from "../src/contract.ts";
 import { VERSION } from "../src/package-info.ts";
 import { REPO_ROOT } from "./support/paths.ts";
 import { check, run } from "./support/proc.ts";
@@ -40,7 +40,7 @@ test("package: packed, installed and run from node_modules", { timeout: 180_000 
 
   const caps = JSON.parse(await check(bin("lanes"), ["capabilities"], { cwd: tmp })) as { contract: number; verbs: string[] };
   assert.equal(caps.contract, CONTRACT_VERSION);
-  assert.equal(caps.verbs.length, 9);
+  assert.deepEqual(caps.verbs, [...VERBS]);
   assert.equal((await check(bin("bmad-lanes"), ["--version"], { cwd: tmp })).trim(), VERSION);
 
   // The installed copy finds its own assets.

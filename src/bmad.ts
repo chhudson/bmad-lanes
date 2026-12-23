@@ -240,9 +240,16 @@ async function exists(lane: Lane, sha: string, path: string): Promise<boolean> {
 
 /** Snapshots made outside the cache, removed when this process ends. */
 const ownSnapshots = new Set<string>();
-process.once("exit", () => {
+process.once("exit", dropOwnSnapshots);
+
+/**
+ * Removes the snapshots this process made outside the cache. `watch` calls it as it goes: it may read
+ * many mains before it ends, and a signal, as when its session closes, ends it without an "exit" event.
+ */
+export function dropOwnSnapshots(): void {
   for (const d of ownSnapshots) rmSync(d, { recursive: true, force: true });
-});
+  ownSnapshots.clear();
+}
 
 function denied(e: unknown): boolean {
   const code = (e as NodeJS.ErrnoException | undefined)?.code;

@@ -44,7 +44,8 @@ provider must pass. Weakening a test to make it pass is a design change: say so,
 
 The `lanes` command (`src/`) passes the suite: claims, readiness, status, events and the ticket
 gate, in plain git. On GitHub, `land` opens or readies the lane's pull request, and the open pull
-request list ends a `landing` claim whose pull request closed (ADR 0003).
+request list ends a `landing` claim whose pull request closed (ADR 0003). `watch` waits for news of the
+lane's landed pull request, and the rules have the developer agent act on it (ADR 0013).
 `npx bmad-lanes install` writes into a project the gate's workflow, `.lanes/lanes`, a pre-push
 guard, and sections of AGENTS.md, BMAD's `rules.toml` (so its developer agent claims, renews and
 lands), `.gitattributes` and `.gitignore`. `bmad-lanes protect` makes the gate a required check on
@@ -56,8 +57,8 @@ record of every release, are in `docs/release-checklist.md`.
 ## Rules
 
 - Commit locally. Pushing, opening pull requests and merging are the owner's decisions. Starting a
-  lane is the owner's yes to one push: `.lanes/lanes land` pushes that lane's branch and opens its
-  pull request. Merging stays the owner's.
+  lane is the owner's yes to landing: `.lanes/lanes land` pushes that lane's branch and opens its
+  pull request. It covers the lane's own fixes to that pull request (ADR 0013). Merging stays the owner's.
 - `main` is protected: a change reaches it through a pull request whose `test` check
   (`.github/workflows/test.yml`) passes, with linear history.
 - Agents never approve, merge or arm auto-merge a pull request (ADR 0001, "Landing and review").

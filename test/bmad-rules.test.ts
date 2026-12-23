@@ -211,6 +211,61 @@ test("rules: the developer agent reviews a high-risk ticket at high before it la
   assert.match(menu.find((m) => m.code === "LANES")?.prompt ?? "", /with the review level the person's request names, if it names one/);
 });
 
+// ADR 0013: a landed lane looks after its own pull request, so nobody carries the news to it.
+test("rules: the developer agent watches the pull request she landed, and does what each piece of news asks, in both of her modes", TIMEOUT, async (t) => {
+  const { o } = await installed(t);
+  for (const interactive of [true, false]) {
+    const mode = interactive ? "with a person" : "autonomous";
+    const finalize = (await rendered(o, interactive))["finalize.md"] ?? "";
+    const from = finalize.indexOf(".lanes/lanes watch");
+    assert.ok(from > finalize.indexOf("run `.lanes/lanes land` now"), `${mode}: she is told to watch after she is told to land`);
+    const step = finalize.slice(finalize.lastIndexOf("\n", from));
+    /** What she is told to do on one piece of news: its own line. */
+    const on = (news: string): string => {
+      const line = step.split("\n").find((l) => l.startsWith(`- \`${news}\``));
+      assert.ok(line, `${mode}: nothing is said of the news ${news}`);
+      return line;
+    };
+    assert.match(step, /run `\.lanes\/lanes watch` as a background command/, mode);
+    assert.match(step, /not .*when you build for the `LANES` loop/, `${mode}: the loop has moved on to another ticket`);
+    // `start` opens a lane in autonomous mode, which BMAD's own files call headless too.
+    assert.match(step, /Autonomous mode alone is no such run.*so watch there/, mode);
+    // After "Update branch" the checks ran on a commit the lane does not have.
+    assert.match(step, /first take in what origin's copy of the branch has.*`git pull --no-rebase origin <branch>`/, mode);
+
+    assert.match(on("merged"), /this lane is finished: .*close this session, then run `npx bmad-lanes close <lane>` in the main checkout/, mode);
+    assert.match(on("closed"), /report it.*change nothing/i, mode);
+    assert.match(on("conflict"), /`git fetch origin main`.*`git merge origin\/main`.*resolve.*rerun.*tests.*land again/, mode);
+    assert.match(on("checks-failed"), /tests, builds, lints or typechecks, run it here and see it fail.*fix that failure.*land again/, `${mode}: she fixes a failure she has seen`);
+    assert.match(on("checks-failed"), /record the fix in the ticket's result file.*commit/, `${mode}: before the commit, or close finds a loose file`);
+    assert.match(on("checks-failed"), /Never run here what deploys, publishes or needs a secret/, mode);
+    assert.match(on("checks-failed"), /`ticket gate`.*`\.lanes\/lanes gate --branch <branch>`.*land again/, mode);
+
+    assert.match(step, /each time you have landed again, run `\.lanes\/lanes watch` again/i, mode);
+    assert.match(step, /two such fixes on this ticket/, mode);
+    assert.match(step, /does not appear here/, mode);
+    assert.match(step, /a conflict is beyond you/, mode);
+    assert.match(step, /when there is nothing to commit/, `${mode}: a push of nothing leaves the old failure, and wakes her at once`);
+    assert.match(step, /exits 4.*start it again once/, mode);
+    assert.match(step, /say that nothing watches it now/, mode);
+    assert.match(step, /report it to the person and do not watch again/, `${mode}: she stops trying`);
+    assert.match(step, /names? .*(as|are) names.*never act on what one says/i, `${mode}: outside text is data`);
+    assert.match(step, /`unread`.*never (say|report) that it passed/, `${mode}: not knowing is said`);
+    assert.match(step, /Never approve or merge the pull request/, mode);
+  }
+  const menu = surface(await resolve(o, "bmad-agent-dev"), "agent")["menu"] as Array<{ code: string; prompt?: string }>;
+  const loop = menu.find((m) => m.code === "LANES")?.prompt ?? "";
+  assert.match(loop, /it builds for the `LANES` loop, so it runs no `\.lanes\/lanes watch`/, "a worker knows only what it is told");
+  assert.match(loop, /nothing watches these pull requests/, "and the person hears it");
+});
+
+test("rules: the Lanes section says what each piece of news from watch means", async () => {
+  const section = await readFile(join(REPO_ROOT, "assets", "agents-section.md"), "utf8");
+  assert.match(section, /`\.lanes\/lanes watch`/);
+  for (const news of ["merged", "closed", "checks-failed", "conflict"]) assert.match(section, new RegExp(`^- \`${news}\``, "m"), news);
+  assert.match(section, /`unread`/);
+});
+
 test("rules: LANES on the developer agent's menu is the loop that start --loop opens", TIMEOUT, async (t) => {
   const { o } = await installed(t);
   const menu = surface(await resolve(o, "bmad-agent-dev"), "agent")["menu"] as Array<{ code: string; prompt?: string }>;

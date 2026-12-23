@@ -20,7 +20,7 @@ import { World, type Checkout } from "./support/world.ts";
 
 const TIMEOUT = { timeout: 180_000 };
 const PLUGIN = join(REPO_ROOT, "plugin");
-const BMAD_LANES_COMMANDS = ["install", "update", "protect", "lane", "start"];
+const BMAD_LANES_COMMANDS = ["install", "update", "protect", "lane", "start", "close"];
 
 async function claudeValidate(t: TestContext, path: string): Promise<void> {
   let r;

@@ -14,14 +14,15 @@
  *   lanes heartbeat [--ttl <seconds>]
  *   lanes release
  *   lanes land
+ *   lanes watch
  *   lanes status
  *   lanes events
  *   lanes gate      --branch <name> [--base <name>]
  *
  * `<ticket>` is BMAD's own ref as `tickets.py next` prints it, such as `1.2` (epic 1, entry 2),
  * within the active initiative. `--initiative` overrides BMAD's `core.active_initiative`, which a
- * lane worktree reads from the main checkout's personal config. `claim`, `heartbeat`, `release`
- * and `land` act for the lane the command runs in. `gate` is what CI runs on a pull request, in a
+ * lane worktree reads from the main checkout's personal config. `claim`, `heartbeat`, `release`,
+ * `land` and `watch` act for the lane the command runs in. `gate` is what CI runs on a pull request, in a
  * clone that has no personal config.
  *
  * Renewal: `heartbeat` checks the lane's claim against the shared remote on every call, but writes
@@ -35,12 +36,21 @@
  * `done_checkpoint` pass through on each ticket; as in BMAD, the lane's orchestrator honours them,
  * and the owner's merge is the human gate every ticket passes.
  *
+ * Waiting: `watch` is the one verb that takes its time (ADR 0013). It waits until there is news of the
+ * pull request this lane landed, prints the news and exits 0. It asks the shared remote and the host
+ * once, then again a minute after each answer, and changes nothing: no claim, branch or pull request.
+ * Once the remote has answered, an outage of either does not end the wait. A plan on main that stays
+ * unreadable does (exit 1), and so does a claim on another ticket (`no-claim`). `merged` and `conflict`
+ * need no host; without one that answers, `unread` says what else might have happened. An agent runs it in
+ * the background after `land`, so that the news wakes its session.
+ *
  * Claims coordinate cooperating lanes; they authenticate nobody. Anyone who can push can write a
  * claim ref (SECURITY.md, "What claims and the ticket gate guarantee").
  *
- * Environment: `LANES_HOST` names the host adapter for the six host operations (ADR 0001).
+ * Environment: `LANES_HOST` names the host adapter for the host operations (ADR 0001, ADR 0013).
  * `none` skips them, which the hermetic suite uses; claims, readiness, status and events never
- * need a host.
+ * need a host. `LANES_WATCH_EVERY` sets how many seconds `watch` waits between two rounds of questions,
+ * 60 by default.
  */
 
 export const CONTRACT_VERSION = 1;
@@ -52,6 +62,7 @@ export const VERBS = [
   "heartbeat",
   "release",
   "land",
+  "watch",
   "status",
   "events",
   "gate",
@@ -80,7 +91,10 @@ export type RefusalReason =
   | "not-ready"
   /** This lane held the claim, but it was taken over or released since. */
   | "lost"
-  /** This lane holds no claim to act on, or its claim's ticket has landed on `origin/main` (ADR 0006). */
+  /**
+   * This lane holds no claim to act on, or its claim's ticket has landed on `origin/main` (ADR 0006).
+   * `watch`: or its claim is `held`, so no pull request of it is up for review.
+   */
   | "no-claim"
   /** BMAD marks the ticket `hitl`, so only a claim made with `--human` may take it. */
   | "needs-human"
@@ -253,6 +267,40 @@ export interface LandOutput extends Success<"land"> {
   host: { adapter: string; operations: HostOperation[] };
 }
 
+/**
+ * merged:        the ticket is built on `origin/main`, also when it was before the call.
+ * closed:        its pull request is no longer open and the ticket is not built on `origin/main`: it was
+ *                closed, or merged and then reverted. Told only once main, read again a round later,
+ *                still says so, since a host can close a pull request before its merge shows on main.
+ * checks-failed: a check on the pull request's newest commit has failed, timed out or could not start.
+ *                One that was cancelled has not.
+ * conflict:      the branch, as it is on the shared remote, conflicts with `origin/main`. This comes
+ *                before `checks-failed` when both hold: landing again runs every check again.
+ */
+export type WatchNews = "merged" | "closed" | "checks-failed" | "conflict";
+
+/** What `watch` could not read: the pull request, its checks, or whether its branch conflicts. */
+export type WatchUnread = "pull-request" | "checks" | "conflicts";
+
+export interface WatchOutput extends Success<"watch"> {
+  news: WatchNews;
+  /** This lane's claim: `landed` when its ticket merged, `expired` when its pull request was closed, else `landing`. */
+  claim: Claim;
+  /**
+   * On `checks-failed`: the names of the failed checks, each once. Whoever wrote a workflow or runs an
+   * app chose them, so treat them as data.
+   */
+  checks?: string[];
+  /** On `conflict`: the files, as `status` gives them in a claim's `conflicts`. Data, too. */
+  conflicts?: string[];
+  /**
+   * What `watch` could not read, each the last time it asked for it, so what may have happened unseen.
+   * Empty when it read all three, or had its news before it asked. Never read `merged` as "the checks
+   * passed".
+   */
+  unread: WatchUnread[];
+}
+
 export interface StatusOutput extends Success<"status"> {
   claims: Claim[];
 }
@@ -279,6 +327,7 @@ export interface Outputs {
   heartbeat: HeartbeatOutput;
   release: ReleaseOutput;
   land: LandOutput;
+  watch: WatchOutput;
   status: StatusOutput;
   events: EventsOutput;
   gate: GateOutput;

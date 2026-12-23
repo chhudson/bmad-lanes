@@ -113,6 +113,15 @@ function lost(mine: StoredClaim, cur: StoredClaim | undefined): Refused {
   return new Refused("lost", `this lane no longer holds ${mine.initiative} ${mine.ticket}${by}`);
 }
 
+/** The claim this worktree wrote last, `mine`, as origin had it at the last `sync`: see `heldByMe`. */
+export async function stillMine(lane: Lane, mine: StoredClaim): Promise<StoredClaim> {
+  const cur = (await readAll(lane)).find((c) => c.ref === mine.ref);
+  if (cur && cur.sha === mine.sha) return mine;
+  if (!cur || cur.lane !== lane.id || cur.state === "released") throw lost(mine, cur);
+  await setMine(lane, cur.sha);
+  return cur;
+}
+
 /**
  * This lane's claim, checked against the remote: missing is no-claim, moved by another lane is
  * lost. Moved by this lane is still this lane's: a lane's agent and its session's background
@@ -126,13 +135,7 @@ async function heldByMe(lane: Lane): Promise<StoredClaim> {
   const mine = await readMine(lane);
   if (!mine || mine.state === "released") throw new Refused("no-claim", "this lane holds no claim");
   await sync(lane);
-  const cur = (await readAll(lane)).find((c) => c.ref === mine.ref);
-  let held: StoredClaim;
-  if (cur && cur.sha === mine.sha) held = mine;
-  else if (cur && cur.lane === lane.id && cur.state !== "released") {
-    await setMine(lane, cur.sha);
-    held = cur;
-  } else throw lost(mine, cur);
+  const held = await stillMine(lane, mine);
   if (held.state === "landing" && (await landedOnMain(lane, await mainSha(lane), [held.initiative])).has(`${held.initiative}/${held.ticket}`)) {
     throw new Refused("no-claim", `this lane's claim on ${held.initiative} ${held.ticket} has landed on origin/main, so the lane holds no claim now`);
   }
@@ -309,7 +312,7 @@ function samePath(a: string, b: string): boolean {
  * is removed again; undefined when origin has no such branch. Any other failure throws
  * (`fetchOrigin`): 1.2.1 read every failure as "not on origin" (#108).
  */
-async function branchOnOrigin(lane: Lane, branch: string, as: string): Promise<string | undefined> {
+export async function branchOnOrigin(lane: Lane, branch: string, as: string): Promise<string | undefined> {
   try {
     const got = await fetchOrigin(lane, [`+refs/heads/${branch}:${as}`]);
     return got.missing === undefined ? await lane.git.out(["rev-parse", "--verify", `${as}^{commit}`]) : undefined;
@@ -319,9 +322,18 @@ async function branchOnOrigin(lane: Lane, branch: string, as: string): Promise<s
 }
 
 /**
- * The files in which `branch`, as it is on origin, conflicts with origin/main as last fetched: none
- * when it merges, null when lanes cannot tell (ADR 0010). Whatever goes wrong here is null: this
- * must not fail the verb that asks.
+ * A ref to fetch a branch through for `conflictsWithMain`, of the call's own: calls at once in one
+ * worktree (an agent's heartbeat, its session's hook, a person's status) would otherwise remove each
+ * other's.
+ */
+export function conflictsRef(): string {
+  return `${NS}/conflicts/${randomUUID()}`;
+}
+
+/**
+ * The files in which `theirs`, the commit a branch is at on origin, conflicts with origin/main as last
+ * fetched: none when it merges, null when lanes cannot tell (ADR 0010). Whatever goes wrong here is
+ * null: this must not fail the verb that asks.
  *
  * git merges the two commits without the lane's checkout or index, and without what the host that
  * merges the pull request may not have, since each could hide a conflict there: `.gitattributes`, for
@@ -331,14 +343,9 @@ async function branchOnOrigin(lane: Lane, branch: string, as: string): Promise<s
  * `.git/info/attributes`, which git has no way to turn off. `--attr-source` came in git 2.41; an older
  * git refuses it, which is null too. So is a conflict for which git names no file, as when one side
  * splits a folder the other adds to.
- *
- * Each call fetches through a ref of its own: calls at once in one worktree (an agent's heartbeat,
- * its session's hook, a person's status) would otherwise remove each other's.
  */
-async function conflictsWithMain(lane: Lane, branch: string): Promise<string[] | null> {
+export async function conflictsWithMain(lane: Lane, theirs: string): Promise<string[] | null> {
   try {
-    const theirs = await branchOnOrigin(lane, branch, `${NS}/conflicts/${randomUUID()}`);
-    if (theirs === undefined) return null;
     const r = await lane.git.run(
       [
         "-c",
@@ -370,9 +377,14 @@ async function conflictsWithMain(lane: Lane, branch: string): Promise<string[] |
   }
 }
 
-/** A claim as `status` and `heartbeat` report it: a `landing` one says whether its branch still merges. */
+/**
+ * A claim as `status` and `heartbeat` report it: a `landing` one says whether its branch still merges,
+ * or null when lanes cannot tell, as when the branch cannot be fetched.
+ */
 async function withConflicts(lane: Lane, c: Claim): Promise<Claim> {
-  return c.state === "landing" ? { ...c, conflicts: await conflictsWithMain(lane, c.branch) } : c;
+  if (c.state !== "landing") return c;
+  const theirs = await branchOnOrigin(lane, c.branch, conflictsRef()).catch(() => undefined);
+  return { ...c, conflicts: theirs === undefined ? null : await conflictsWithMain(lane, theirs) };
 }
 
 /**

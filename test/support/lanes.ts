@@ -62,6 +62,38 @@ export function spawnLanes(cwd: string, env: NodeJS.ProcessEnv, args: string[]):
   return spawn(cmd, [...pre, ...args], { cwd, env, stdio: "ignore" });
 }
 
+/** A `lanes` command that is still running, such as `watch` while it waits. */
+export interface Running {
+  /** Its result, once it ends. */
+  done: Promise<LanesResult>;
+  ended(): boolean;
+  /** What it has written to stderr so far. */
+  stderr(): string;
+  kill(): void;
+}
+
+export function startLanes(cwd: string, env: NodeJS.ProcessEnv, args: string[]): Running {
+  const [cmd, ...pre] = lanesCommand() as [string, ...string[]];
+  const child = spawn(cmd, [...pre, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  let stdout = "";
+  let stderr = "";
+  let ended = false;
+  child.stdout.setEncoding("utf8").on("data", (d: string) => {
+    stdout += d;
+  });
+  child.stderr.setEncoding("utf8").on("data", (d: string) => {
+    stderr += d;
+  });
+  const done = new Promise<LanesResult>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code, signal) => {
+      ended = true;
+      resolve({ code, signal, stdout, stderr, args, cwd, json: parseOne(stdout) });
+    });
+  });
+  return { done, ended: () => ended, stderr: () => stderr, kill: () => void child.kill("SIGKILL") };
+}
+
 export function explain(r: LanesResult): string {
   const out = r.stdout.trim() || "(no stdout)";
   const err = r.stderr.trim() ? ` | stderr: ${r.stderr.trim().slice(0, 600)}` : "";
