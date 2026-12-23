@@ -10,10 +10,11 @@
  *   lane      a new lane: a worktree of this clone in .lanes/worktrees/<name>
  *   start     start a lane: make it if need be, claim its ticket here, open its session
  *   close     take a finished lane down: its worktree, its landed branches and its cache
+ *   next      say what needs the person: the first thing in full, and how many follow
  *   remove-v0 take bmad-beads-template v0 out of a project (UPGRADING.md, steps 2 and 3)
  *
- * Exit 0 done, 1 error, 3 refused (nothing written or removed), 4 (start, close) the remote could
- * not be reached.
+ * Exit 0 done, 1 error, 3 refused (nothing written or removed), 4 (start, close, next) the remote
+ * could not be reached.
  * `--json` prints one JSON object instead.
  */
 
@@ -23,6 +24,7 @@ import { close, CloseStopped, closingLines } from "./close.ts";
 import { EXIT } from "./contract.ts";
 import { Failed } from "./errors.ts";
 import { install, InstallRefused, type InstallResult } from "./install.ts";
+import { next, nextLines } from "./next.ts";
 import { VERSION } from "./package-info.ts";
 import { protect } from "./protect.ts";
 import { removeV0, RemoveV0Refused, type RemoveV0Result } from "./remove-v0.ts";
@@ -52,6 +54,9 @@ usage: npx bmad-lanes <command> [options]
                                   tickets it landed, here and on origin, and its cache; it
                                   refuses, and says why, when anything would be lost
                                   (no name: every finished lane)
+  next                            say what needs you, the first thing in full: a session that
+                                  waits for an answer, a pull request to merge, a lane that
+                                  stopped, a finished lane to close (--json: all of them)
   remove-v0 [--dry-run] [--archive <file>]
                                   take bmad-beads-template v0 out of this project:
                                   archive beads, remove v0's files, stage it all,
@@ -269,6 +274,17 @@ async function main(argv: string[]): Promise<number> {
           if (e.result.lanes.length === 0) console.error(`bmad-lanes close: ${e.message}`);
         });
         return e.code;
+      }
+    }
+    case "next": {
+      try {
+        const r = await next(process.cwd());
+        say(r, () => console.log(nextLines(r).join("\n")));
+        return EXIT.ok;
+      } catch (e) {
+        if (!(e instanceof Failed) || e.reason !== "unreachable") throw e;
+        say({ ok: false, command: "next", message: e.message }, () => console.error(`bmad-lanes next: ${e.message}`));
+        return EXIT.unreachable;
       }
     }
     default:

@@ -57,6 +57,8 @@ export interface ClaudeSession {
   /** Of a session whose process runs. */
   pid?: number;
   status?: string;
+  /** With the status `waiting`: what for. */
+  waitingFor?: string;
   /** Of a background session. */
   id?: string;
   state?: string;

@@ -81,7 +81,7 @@ function toTicket(initiative: string, r: Row): Ticket {
  * other epics and epic folders are already in the contract's form; no bare id looks like either,
  * since BMAD's ids are letters and digits only.
  */
-function toBlocked(initiative: string, r: Row, rows: readonly Row[]): BlockedTicket {
+export function toBlocked(initiative: string, r: Row, rows: readonly Row[]): BlockedTicket {
   const waiting_on = r.waitingOn.map((w) => rows.find((x) => x.epic === r.epic && x.id === w)?.ref ?? String(w));
   return { ...toTicket(initiative, r), waiting_on };
 }

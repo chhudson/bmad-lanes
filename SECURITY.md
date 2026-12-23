@@ -97,6 +97,20 @@ reads of its refs) under the clone's config, with hooks and any file system moni
 out of submodules, where that agent could have left a repository with a config of its own. A filter the
 clone's config names still runs, as in any `git status`, so name none by a relative path.
 
+## What `bmad-lanes next` reads
+
+`next` removes and writes nothing but refs of its own (`refs/worktree/lanes/`) and lanes' copy of main's
+plan in the clone's git folder, as `lanes status` does. It makes the same checks on git's pointer files as
+`start`, and finds what can be closed by a dry run of `close`, with all that this runs in each lane (above).
+Started inside a lane, it goes by the main checkout, which it finds from the lane's path. But run it from the
+main checkout, as `/lanes:next` does: npx obeys an `.npmrc` in the folder it starts from, before any of this
+code runs, and a lane's agent can have written one.
+
+It prints names that somebody else chose: of checks and files, in quotes and with control characters
+escaped, and the lanes, tickets and branches that claims name. A session's name appears only when it is one
+`start` gives, since Claude can name a session after what it has read. `/lanes:next` puts this in front of
+Claude, and tells it to take names as names and to leave the doing to you.
+
 ## What bounds a lane
 
 A session `start` opens gets the lane policy through `claude --settings`, which ranks above every
@@ -199,8 +213,8 @@ that project's settings.
 ## The GitHub token
 
 These call GitHub's API: `lanes land`; `lanes ready`, `claim` and `status`, and `bmad-lanes close`, for the
-list of open pull requests; `lanes watch`, once a minute, for the lane's own pull request and its checks; and
-`bmad-lanes protect`. They send a token only where it belongs:
+list of open pull requests; `bmad-lanes next`, for that list with its checks; `lanes watch`, once a minute,
+for the lane's own pull request and its checks; and `bmad-lanes protect`. They send a token only where it belongs:
 
 - To github.com: `GH_TOKEN`, else `GITHUB_TOKEN`, as with `gh`.
 - To any other host (GitHub Enterprise Server): `GH_ENTERPRISE_TOKEN` or

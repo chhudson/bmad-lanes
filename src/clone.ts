@@ -1,5 +1,5 @@
 /**
- * The clone `bmad-lanes start` and `close` act on, found and checked by reading files, before any
+ * The clone `bmad-lanes start`, `close` and `next` act on, found and checked by reading files, before any
  * git runs. Before 1.1.0's lane policy a lane's agent could rewrite the pointers git follows to a git
  * folder, and so to a config of its choosing, and git outside the sandbox would have obeyed it
  * (security reviews of fea5a7c and d5efcb0).
@@ -13,7 +13,7 @@ import { WORKTREES } from "./install.ts";
 import { real } from "./lane.ts";
 
 /** The command that asks, as its messages name it. */
-export type Asker = "start" | "close";
+export type Asker = "start" | "close" | "next";
 
 export interface Clone {
   /** The main checkout. */
@@ -25,8 +25,8 @@ export interface Clone {
 }
 
 /**
- * The main checkout whose lane `cwd` is in, or null when it is in none. Neither command runs inside a
- * lane, where the nearest git folder above could be a repository a lane's agent made. The outermost
+ * The main checkout whose lane `cwd` is in, or null when it is in none. Neither `start` nor `close` runs
+ * inside a lane, where the nearest git folder above could be a repository a lane's agent made. The outermost
  * `.lanes/worktrees/` counts, since a lane can hold folders of that name too.
  */
 export function mainCheckoutAround(cwd: string): string | null {
@@ -65,7 +65,7 @@ function checkMainGitDir(gitDir: string, asker: Asker): void {
   if (existsSync(join(gitDir, "commondir"))) {
     throw new Failed(
       "error",
-      `${join(gitDir, "commondir")} exists, and git never writes one in a main checkout's git folder: it points this clone's git at another git folder, and so at another config. Look at it and remove it, then ${asker} lanes`,
+      `${join(gitDir, "commondir")} exists, and git never writes one in a main checkout's git folder: it points this clone's git at another git folder, and so at another config. Look at it and remove it, then run ${asker} again`,
     );
   }
 }
@@ -120,7 +120,7 @@ export async function checkedRecords(gitDir: string, asker: Asker): Promise<Map<
     if (points === null || common === null || real(resolve(worktree, points)) !== real(d) || real(resolve(d, common)) !== real(gitDir)) {
       throw new Failed(
         "error",
-        `the git pointers of ${worktree} disagree with the main checkout's record of it, ${d}: git outside the sandbox would follow them to another git folder, and so to another config. Look at that lane, or remove it with git worktree remove --force, then ${asker} again`,
+        `the git pointers of ${worktree} disagree with the main checkout's record of it, ${d}: git outside the sandbox would follow them to another git folder, and so to another config. Look at that lane, or remove it with git worktree remove --force, then run ${asker} again`,
       );
     }
     out.set(real(dotGit), d);
