@@ -42,10 +42,12 @@ one push: landing, which opens a pull request and merges nothing, so nobody asks
 
 `bmad-agent-dev` does steps 2, 4 and 5 herself: bmad-lanes adds rules for her to
 `_bmad/custom/rules.toml`. She claims her ticket, as a person's claim when a person is in the chat,
-renews it at least every 10 minutes, and lands it once it is `built` and committed. A lane builds the
-one ticket it holds, so her `ORCHESTRATE` never takes several tickets or an epic in a lane: those take
-a lane each, or `LANES`. BMAD's deprecated `bmad-build` and `bmad-build-auto` follow the same rules for
-as long as BMAD ships them.
+renews it at least every 10 minutes, and lands it once it is `built` and committed. A ticket whose
+`risk` is `high` she first reviews at level `high`, or at the level the person names, and she does not
+land it while that review is incomplete. A lane builds the one ticket it holds, so her `ORCHESTRATE`
+never takes several tickets or an epic in a lane: those take a lane each, or `LANES`. BMAD's deprecated
+`bmad-build` and `bmad-build-auto` follow the same rules for as long as BMAD ships them, except the one
+about the review.
 
 `.lanes/lanes status` shows every claim, and `.lanes/lanes events` the history of all of them.
 With the `lanes` plugin for Claude Code, a session also renews its lane's claim on its own, and
