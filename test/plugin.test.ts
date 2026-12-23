@@ -14,6 +14,7 @@ import { VERBS } from "../src/contract.ts";
 import { BRANCH, T } from "./support/fixture.ts";
 import { expectOk, lanesCommand } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
+import { plantPrograms } from "./support/planted.ts";
 import { run } from "./support/proc.ts";
 import { sleep } from "./support/proc.ts";
 import { World, type Checkout } from "./support/world.ts";
@@ -178,6 +179,37 @@ test("hooks: run npx from a private folder of the user's, never the shared temp 
   const own = join(home, ".cache", "bmad-lanes", "npx");
   assert.ok(existsSync(join(own, "package.json")), "a package.json stops npm's search for a project above it");
   assert.equal((await (await import("node:fs/promises")).stat(own)).mode & 0o077, 0, "the folder is the user's alone");
+});
+
+test("hooks: git runs no hook and no file system monitor that the lane carries", TIMEOUT, async (t) => {
+  // Claude Code runs a plugin's hooks outside the sandbox, during the session of an agent that can write these.
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await w.lane("agent-a");
+  expectOk(await a.lanes("claim", T.totals, "--ttl", "6"), "claim");
+  const planted = await plantPrograms(a);
+  expectOk(await a.lanes("status"), "status");
+  assert.ok((await planted.ran()).includes("reference-transaction"), "in the lane itself, git runs what is planted there");
+
+  await sleep(2_500); // past a third of the lease, so that the hook renews the claim, which writes and pushes refs
+  const due = await hook("session-start", a.dir, hookEnv(w));
+  assert.match(due.stdout, /renewed at session start/);
+  assert.deepEqual(await planted.ran(), [], "session-start");
+  await sleep(2_500);
+  assert.equal((await hook("renew", a.dir, hookEnv(w), { LANES_RENEW_EVERY: "0" })).code, 0);
+  assert.deepEqual(await planted.ran(), [], "renew");
+  assert.equal(await renewals(a, T.totals), 2, "both hooks renewed the claim");
+  await planted.ran();
+
+  // A caller's own settings of this kind still count, but not one that names the planted hooks once more.
+  const own = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.abbrev", GIT_CONFIG_VALUE_0: "12", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: ".hooks" };
+  assert.match((await hook("session-start", a.dir, hookEnv(w), own)).stdout, /holds ticket 2\.1/);
+  assert.deepEqual(await planted.ran(), []);
+  const seen = join(w.root, "seen-env.json");
+  const dump = JSON.stringify([process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env))`]);
+  await hook("session-start", a.dir, { ...w.env, LANES_CMD: dump }, own);
+  const env = JSON.parse(await readFile(seen, "utf8")) as Record<string, string>;
+  assert.deepEqual([env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]], ["core.abbrev", "12"]);
 });
 
 test("hooks: claim fields from the remote reach Claude only when they look like claim fields", TIMEOUT, async (t) => {

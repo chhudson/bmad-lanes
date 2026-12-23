@@ -48,10 +48,29 @@ interface Ran {
   stdout: string;
 }
 
+/**
+ * The environment without git's hooks and file system monitor. Claude Code runs these hooks outside the
+ * sandbox, and where the clone's config names either by a relative path, as husky names hooks, git looks for
+ * it in the lane, whose agent can have written it. These pairs come after the caller's own, so the last word
+ * is theirs, and they outrank every config file (git-config(1); git 2.31 or later). `src/git.ts` has the same.
+ */
+function runningNothingOfTheLane(): NodeJS.ProcessEnv {
+  const own = process.env["GIT_CONFIG_COUNT"] ?? "";
+  const n = /^\d+$/.test(own) ? Number(own) : 0;
+  return {
+    ...process.env,
+    GIT_CONFIG_COUNT: String(n + 2),
+    [`GIT_CONFIG_KEY_${n}`]: "core.hooksPath",
+    [`GIT_CONFIG_VALUE_${n}`]: "/dev/null",
+    [`GIT_CONFIG_KEY_${n + 1}`]: "core.fsmonitor",
+    [`GIT_CONFIG_VALUE_${n + 1}`]: "false",
+  };
+}
+
 function run(cmd: string, args: string[], cwd: string, timeoutMs: number): Promise<Ran> {
   return new Promise((resolve) => {
     let stdout = "";
-    const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs });
+    const child = spawn(cmd, args, { cwd, env: runningNothingOfTheLane(), stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs });
     child.stdout?.setEncoding("utf8").on("data", (d: string) => {
       stdout += d;
     });

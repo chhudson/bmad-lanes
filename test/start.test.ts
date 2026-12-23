@@ -16,6 +16,7 @@ import { VERSION } from "../src/package-info.ts";
 import { BRANCH, T } from "./support/fixture.ts";
 import { expectOk, explain } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
+import { plantPrograms } from "./support/planted.ts";
 import { check, run, type RunResult } from "./support/proc.ts";
 import { lanesFolder, lanesVerb, Stubs, type ClaudeSession, type HerdrSpace, type StubCall } from "./support/stubs.ts";
 import { Checkout, World } from "./support/world.ts";
@@ -1006,6 +1007,36 @@ test("start: refuses a lane whose git pointers disagree with the main checkout's
 async function removeFile(path: string): Promise<void> {
   await (await import("node:fs/promises")).rm(path, { force: true });
 }
+
+test("start: git runs no hook and no file system monitor that the lane carries, and keeps the caller's own git settings", TIMEOUT, async (t) => {
+  // start runs outside the sandbox, and git looks for a relative core.hooksPath, as husky sets it, in the lane.
+  const x = await setup(t);
+  assert.equal((await start(x, ["a", T.totals])).code, 0);
+  const lane = new Checkout(x.w, "a", worktree(x, "a"));
+  expectOk(await lane.lanes("release"), "release");
+  const planted = await plantPrograms(lane);
+  expectOk(await lane.lanes("status"), "status");
+  assert.ok((await planted.ran()).includes("reference-transaction"), "in the lane itself, git runs what is planted there");
+
+  for (const args of [["a", T.totals, "--dry-run"], ["a", T.totals], ["a", T.totals, "--terminal", "herdr"]]) {
+    const r = await start(x, args);
+    assert.equal(r.code, 0, said(r));
+    assert.deepEqual(await planted.ran(), [], `start ${args.join(" ")}`);
+  }
+  assert.equal(herdrCalls(x).length, 1);
+
+  // The caller's own settings of this kind still count, but not one that names the planted hooks once more.
+  await x.s.reset();
+  const own = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.abbrev", GIT_CONFIG_VALUE_0: "12", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: ".hooks" };
+  const again = await start(x, ["a", T.totals, "--terminal", "tmux"], own);
+  assert.equal(again.code, 0, said(again));
+  assert.deepEqual(await planted.ran(), []);
+  const calls = lanesCalls(x);
+  assert.ok(calls.length > 0);
+  for (const c of calls) assert.deepEqual([c.env["GIT_CONFIG_KEY_0"], c.env["GIT_CONFIG_VALUE_0"]], ["core.abbrev", "12"]);
+  // The session works in the sandbox, where the project's hooks run as they always did.
+  for (const c of x.s.calls("tmux")) assert.equal(c.env["GIT_CONFIG_COUNT"], "2", "what opens the session gets the caller's settings and no more");
+});
 
 test("start: refuses a project whose origin/main pins a bmad-lanes older than 1.6.0", TIMEOUT, async (t) => {
   // start opens BMAD's developer agent, and the rules that make her claim, renew and land come with

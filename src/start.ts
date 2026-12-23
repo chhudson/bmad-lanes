@@ -19,7 +19,7 @@ import { checkedClone, checkedRecords, mainCheckoutAround, recordFolders } from 
 import type { Claim, ClaimOutput, HeartbeatOutput, StatusOutput } from "./contract.ts";
 import { EXIT } from "./contract.ts";
 import { Failed } from "./errors.ts";
-import { Git } from "./git.ts";
+import { Git, runningNothingOfTheLane } from "./git.ts";
 import { chooseSpace, type Ask, type Space } from "./herdr.ts";
 import { MANIFEST, WORKTREES } from "./install.ts";
 import { cacheHome, laneCacheOf, laneIdFor, portFor, real, TICKET } from "./lane.ts";
@@ -125,12 +125,12 @@ interface LanesReply {
   stderr: string;
 }
 
-/** `lanes <args>` at `version`, in the worktree, with npx run from the user's own folder. */
+/** `lanes <args>` at `version`, in the worktree, with npx run from the user's own folder, and no hook of the lane's. */
 async function lanesAt(version: string, worktree: string, args: string[]): Promise<LanesReply> {
   const home = await npxHome();
   let r;
   try {
-    r = await run("npx", ["--yes", `--package=bmad-lanes@${version}`, "--", "sh", "-c", 'cd "$1" && shift && exec lanes "$@"', "sh", worktree, ...args], { cwd: home });
+    r = await run("npx", ["--yes", `--package=bmad-lanes@${version}`, "--", "sh", "-c", 'cd "$1" && shift && exec lanes "$@"', "sh", worktree, ...args], { cwd: home, env: runningNothingOfTheLane(process.env) });
   } catch {
     throw new Failed("error", "cannot run npx: Node.js's npm must be on PATH");
   }

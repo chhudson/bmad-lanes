@@ -37,3 +37,23 @@ export class Git {
     return (await this.run(args)).code === 0;
   }
 }
+
+/**
+ * `env` under which no git runs a hook or a file system monitor, for a program that runs git in a lane from
+ * outside the lane's sandbox. Where the clone's config names either by a relative path, as husky names hooks,
+ * git looks for it in the lane, whose agent can have written it. These pairs come after the caller's own, so
+ * the last word is theirs, and they outrank every config file (git-config(1); git 2.31 or later). The plugin
+ * has the same in `plugin/hooks/lib.ts`, since it installs without this package.
+ */
+export function runningNothingOfTheLane(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const own = env["GIT_CONFIG_COUNT"] ?? "";
+  const n = /^\d+$/.test(own) ? Number(own) : 0;
+  return {
+    ...env,
+    GIT_CONFIG_COUNT: String(n + 2),
+    [`GIT_CONFIG_KEY_${n}`]: "core.hooksPath",
+    [`GIT_CONFIG_VALUE_${n}`]: "/dev/null",
+    [`GIT_CONFIG_KEY_${n + 1}`]: "core.fsmonitor",
+    [`GIT_CONFIG_VALUE_${n + 1}`]: "false",
+  };
+}
