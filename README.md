@@ -214,6 +214,17 @@ claim the lane still holds. From 1.5.2, `start` opens nothing in a lane that has
 running, busy or idle, since two in one worktree overwrite each other's work. Go back to that
 session, or close it first.
 
+What the agent asks you, and what she does not:
+
+- She lands a finished ticket without asking. Landing pushes the branch and opens its pull request;
+  the merge is yours.
+- With `--human`, she stops for you to approve her plan only on a ticket with `plan_checkpoint` in the
+  plan. Any other ready ticket she builds straight away. Ask Sofia, BMAD's product owner, to set the flag
+  on a ticket whose plan you want to see first.
+- With `--loop`, she passes over tickets with `hitl` or `plan_checkpoint`, which need a person, and
+  names them at the end. She stops at the first ticket that does not land, because its unfinished work
+  is still in the worktree, and at a ticket with `done_checkpoint` once it has landed.
+
 ```bash
 npx bmad-lanes@<version> start alpha 1.1 --terminal tmux --dry-run
 ```

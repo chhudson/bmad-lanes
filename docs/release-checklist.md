@@ -325,6 +325,21 @@ owner's to do; agents prepare and report.
     published `start` refused a lane with a Claude Code session open and passed once it was closed. Its
     GitHub release, "bmad-lanes 1.5.2", has been marked Latest since 11:57 UTC.
 
+    Done for 1.6.0 on 2026-12-23, carrying ADR 0012 (#160): lanes build with BMAD 7.3's developer agent.
+    The work and the version came in one pull request, #161, built by hand from the issue with no
+    tickets, and no release branch. Its squash merge, e206fc7, at 16:41 UTC, is the release commit, and
+    its tree is that of the head CI tested. The owner had an agent merge it, once its checks had passed,
+    and push the tags. Step 7 changed nothing. On that head's code the suite ran 209 tests on BMAD
+    7.3.0, 207 passing, none failing, 2 todo; the typecheck passed, and so did CI's push run on main
+    (run 51384644372) on its first attempt. `bmad-lanes--v1.6.0` and `lanes--v1.6.0` are annotated tags
+    on e206fc7, made at 16:41 UTC. npm answered `npm whoami` with 401, so the owner ran `npm login` and
+    then the publish. 1.6.0 was published at 16:57:31 UTC, with `gitHead` e206fc7 and 59 files, as
+    `latest`; its shasum is that of a build from e206fc7. The published package was then installed in
+    two scratch projects. On BMAD 7.3.0 `bmad-lanes --version` printed 1.6.0, `lanes capabilities`
+    listed contract 1's nine verbs, `lanes --help` exited 0, and BMAD accepted the rules with no errors
+    or warnings. On BMAD 7.2.1, over an install of 1.5.2, `update` refused and changed no file. Its
+    GitHub release, "bmad-lanes 1.6.0", has been marked Latest since 17:01 UTC.
+
 ## After the first release
 
 11. Release v0.5.2 on the `v0` branch (ADR 0004). Its release commit is prepared on the local branch
