@@ -449,7 +449,7 @@ bounds a lane and what does not, how it sends the GitHub token, and how to repor
 
 | Where | What |
 |---|---|
-| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0012 record what changed as it was built and field-tested |
+| [docs/adr/](docs/adr/) | the design and why: ADR 0001 is the architecture, and 0002 to 0013 record what changed as it was built and field-tested |
 | [SECURITY.md](SECURITY.md) | what bmad-lanes writes and runs, what bounds a lane, the GitHub token, and reporting a vulnerability |
 | [UPGRADING.md](UPGRADING.md) | releases that ask for more than `update`, and the move from bmad-beads-template v0.5 |
 | [plugin/README.md](plugin/README.md) | the Claude Code plugin |
