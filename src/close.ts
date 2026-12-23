@@ -414,7 +414,7 @@ async function headOf(lane: Lane): Promise<string> {
  * plan gives a ticket that landed. Anyone who can push can write a claim, so one that names another
  * branch, main say, is no reason to delete that.
  */
-function namesLaneBranch(c: StoredClaim, landed: ReadonlyMap<string, string>): boolean {
+export function namesLaneBranch(c: StoredClaim, landed: ReadonlyMap<string, string>): boolean {
   const slash = c.branch.lastIndexOf("/");
   const epic = landed.get(`${c.initiative}/${c.ticket}`) ?? c.branch.slice(0, slash);
   return slash > 0 && epic === c.branch.slice(0, slash) && c.branch.startsWith(`${c.ticket.slice(c.ticket.lastIndexOf(".") + 1)}-`, slash + 1);

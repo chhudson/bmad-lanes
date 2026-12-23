@@ -377,11 +377,15 @@ test("next: a lane that stopped, with the way back into it", TIMEOUT, async (t) 
   const closed = await next(x);
   assert.deepEqual(brief(closed.items), [`lane-stopped ${T.badge} works`]);
   assert.match(first(closed).what, /pull request .*closed/);
-  // Or to give it up, by a command that runs nothing of the lane's: npx starts in the main checkout.
-  const release = /npx --yes .*$/m.exec(doing(first(closed)))?.[0] ?? "";
-  assert.doesNotMatch(doing(first(closed)), /\.lanes\/lanes release/);
-  await check("sh", ["-c", release], { cwd: x.w.owner.dir, env: x.s.env(x.w.env) });
-  assert.deepEqual((await next(x)).items, [], "it does give the ticket up");
+  // Or to give it up. That runs nothing in the lane, whose git hooks its agent can have written: close says
+  // what the lane holds and how to remove it, and once that is done nothing of it is left to list.
+  assert.doesNotMatch(doing(first(closed)), /lanes release/);
+  assert.ok(doing(first(closed)).includes(`${NPX} close works`), doing(first(closed)));
+  const refused = await bmadLanes(x, ["close", "works", "--json"]);
+  assert.equal(refused.code, 3, said(refused));
+  const byHand = (JSON.parse(refused.stdout) as { lanes: Array<{ byHand: string[] }> }).lanes[0]?.byHand ?? [];
+  await check("sh", ["-c", byHand.join(" && ")], { cwd: x.w.owner.dir, env: x.w.env });
+  assert.deepEqual((await next(x)).items, []);
 });
 
 test("next: the way back into a stopped lane that has uncommitted changes, and what it says of one whose folder is gone", TIMEOUT, async (t) => {
@@ -680,6 +684,8 @@ test("next: a claim somebody forged gives no command to type, and is named as on
     ["a flag for a ticket", `refs/claims/${INITIATIVE}/--loop`, { ticket: "--loop" }],
     ["a flag for an initiative", "refs/claims/--loop/2.1", { initiative: "--loop" }],
     ["another ticket than its ref's", `refs/claims/${INITIATIVE}/2.1`, { ticket: "1.1" }],
+    ["a branch that is not its ticket's", `refs/claims/${INITIATIVE}/2.1`, { branch: "main" }],
+    ["the branch of another ticket", `refs/claims/${INITIATIVE}/2.1`, { branch: BRANCH[T.badge] }],
     ["control characters", `refs/claims/${INITIATIVE}/2.1`, { ticket: "2.1\u001b[2K\u202ex", initiative: "initiative-shop\u001b[1A" }],
   ];
   for (const [what, at, change] of cases) {

@@ -108,13 +108,15 @@ code runs, and a lane's agent can have written one.
 
 It prints names that somebody else chose: of checks and files, in quotes and with control characters
 escaped, and the lanes, tickets and branches that claims name. Some of these go into commands for you to type,
-so it leaves out a claim whose record does not fit its ref, or that names something a command could take for a
-flag, and says that it did. A session's name appears only when it is one `start` gives, since Claude can name
-a session after what it has read. `/lanes:next` puts this in front of Claude, and tells it to take names as
-names and to leave the doing to you.
+so it leaves out a claim whose record does not fit its ref, whose branch is not its ticket's, or that names
+something a command could take for a flag, and says that it did. A session's name appears only when it is one
+`start` gives, since Claude can name a session after what it has read. `/lanes:next` puts this in front of
+Claude, and tells it to take names as names and to leave the doing to you.
 
 One thing it suggests is not bounded: `start` opens no session on a ticket whose pull request is open, so to
 have a closed lane fix that pull request it has you open Claude Code there yourself, without the lane's sandbox.
+When you run git in a lane yourself, as to commit what it left, the lane's own copy of your hooks runs where the
+clone's config names them by a relative path, such as husky's.
 
 ## What bounds a lane
 

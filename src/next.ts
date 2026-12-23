@@ -14,7 +14,7 @@
 import { hasInitiative, next as planAt, treeAt } from "./bmad.ts";
 import { claimRef, history, mainSha, readAll, view, type StoredClaim } from "./claims.ts";
 import { checkedClone, mainCheckoutAround, type Clone } from "./clone.ts";
-import { close, CloseStopped, laneWorktrees, quoted, RUN_NOTHING_OF_THE_LANES, shown, subjectsAt, type LaneClosing, type Subject } from "./close.ts";
+import { close, CloseStopped, laneWorktrees, namesLaneBranch, quoted, RUN_NOTHING_OF_THE_LANES, shown, subjectsAt, type LaneClosing, type Subject } from "./close.ts";
 import { EXIT, type ClaimState, type Ticket } from "./contract.ts";
 import { Failed } from "./errors.ts";
 import type { CheckState, OpenPull } from "./github.ts";
@@ -95,7 +95,7 @@ interface Project {
   /** origin/main's commit. */
   main: string;
   subjects: Subject[];
-  /** Those `sound` lets through, here and in `subjects`. */
+  /** Those whose record can be relied on (`sound`, `namesLaneBranch`), here and in `subjects`. */
   claims: StoredClaim[];
   /** The refs of the others. */
   unsound: string[];
@@ -133,7 +133,7 @@ export async function next(cwd: string): Promise<NextResult> {
   }
 
   for (const ref of p.unsound) {
-    r.unread.push({ what: "claims", ticket: null, lane: null, url: null, detail: `the claim at ${shown(ref)}: its record does not fit that name, so lanes may not have written it. next says nothing more of it` });
+    r.unread.push({ what: "claims", ticket: null, lane: null, url: null, detail: `the claim at ${shown(ref)}: its record does not fit that ticket, so lanes may not have written it. next says nothing more of it` });
   }
 
   const { merges, stopped } = await landings(p, lanes, r);
@@ -192,12 +192,12 @@ async function readProject(here: Lane, clone: Clone): Promise<Project> {
       noPulls = e.message;
     }
     const subjects = await subjectsAt(await laneWorktrees(here, clone), here, clone);
-    for (const s of subjects) s.claims = s.claims.filter(sound);
     const main = await mainSha(here);
     const all = (await readAll(here)).filter((c) => c.state !== "released");
-    const claims = all.filter(sound);
-    const unsound = all.filter((c) => !sound(c)).map((c) => c.ref);
-    const landed = await landedOnMain(here, main, claims.map((c) => c.initiative));
+    const landed = await landedOnMain(here, main, all.filter(sound).map((c) => c.initiative));
+    const claims = all.filter((c) => sound(c) && namesLaneBranch(c, landed));
+    const unsound = all.filter((c) => !claims.includes(c)).map((c) => c.ref);
+    for (const s of subjects) s.claims = s.claims.filter((c) => !unsound.includes(c.ref));
     const open = pulls && new Map(pulls.map((x) => [x.branch, x.url]));
     const now = Date.now();
     const state = (c: StoredClaim): ClaimState | undefined => view(c, landed.has(`${c.initiative}/${c.ticket}`), now, open)?.state;
@@ -370,7 +370,6 @@ async function changedIn(s: Subject): Promise<boolean> {
 async function stoppedIn(p: Project, s: Subject, open: RunningSession[] | null, r: NextResult): Promise<Item[]> {
   if (open?.some((x) => x.doing === "works" || x.doing === "waits")) return [];
   const last = newest(s);
-  const cd = `cd ${shellLine([s.tree.path])}`;
   const items: Item[] = [];
   for (const c of s.claims) {
     const state = p.state(c);
@@ -386,14 +385,15 @@ async function stoppedIn(p: Project, s: Subject, open: RunningSession[] | null, 
       continue;
     }
     const start = `${NPX} ${shellLine(["start", s.name, c.ticket, "--initiative", c.initiative, ...(c.human ? ["--human"] : [])])}`;
-    // As `start` runs lanes: npx starts in the main checkout, and nothing the lane's agent can write is run.
-    const release = `or give the ticket up, in the main checkout: ${shellLine(["npx", "--yes", `--package=bmad-lanes@${VERSION}`, "--", "sh", "-c", 'cd "$1" && exec lanes release', "sh", s.tree.path])}`;
+    // Not `lanes release`: it runs git in the lane, and git a hook the lane carries, where the clone's config names them
+    // by a relative path. close runs none, and an expired claim keeps nobody from the ticket.
+    const giveUp = `or give the ticket up, in the main checkout: ${NPX} ${shellLine(["close", s.name])} refuses the lane and says how to remove it by hand${state === "held" ? ". Its claim then lapses by itself" : ""}`;
     let way: string[];
     if (c.ref !== last?.ref) way = [`once the lane has no other ticket and no session, take this one up again, in the main checkout: ${start}`];
-    else if (open.length > 0) way = [`${toSession(s, open)}: it may have asked you something in plain text, which Claude Code lists as idle`, ...(c.state === "landing" ? [release] : [])];
+    else if (open.length > 0) way = [`${toSession(s, open)}: it may have asked you something in plain text, which Claude Code lists as idle`, ...(c.state === "landing" ? [giveUp] : [])];
     else {
-      const clean = (await changedIn(s)) ? [`commit or undo the changes left in the lane first, since start refuses until then: ${cd} && git status`] : [];
-      way = [...clean, `go on with it, in the main checkout: ${start}`, release];
+      const clean = (await changedIn(s)) ? [`commit or undo the changes left in the lane first, since start refuses until then: ${shown(s.tree.path)}`] : [];
+      way = [...clean, `go on with it, in the main checkout: ${start}`, giveUp];
     }
     items.push({ kind: "lane-stopped", ...about(c, s), what: `${how}. ${open.length > 0 ? "Its session has ended its turn" : "No session of the Claude account in use here is open in the lane"}`, do: way });
   }
@@ -409,6 +409,7 @@ function finished(p: Project, l: LaneClosing, lane: LaneNow | undefined, r: Next
   for (const u of l.unfinished.filter((x) => x.reason === "folder-gone")) r.unread.push({ what: "lane", ticket: null, lane: l.lane, url: null, detail: `what the lane holds: ${u.detail}. To settle it, ${u.fix}` });
   if (l.unfinished.some((u) => u.reason !== "session-open" && u.reason !== "sessions-unknown")) return;
   if (s.claims.some((c) => p.state(c) !== "landed")) return; // claimed since
+  if (s.mine && p.unsound.includes(s.mine.ref)) return; // somebody rewrote its claim: named as unread
   const landed = newest(s) ?? [...s.claims].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
   const what = landed ? "its work is on main, and the lane holds nothing else" : "the lane has no claim, and holds nothing";
   if (open === null ? l.unfinished.length > 0 : open.some((x) => x.doing === null)) {
