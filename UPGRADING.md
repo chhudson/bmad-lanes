@@ -10,8 +10,8 @@ bmad-lanes 1.6.0 needs BMAD 7.3.0 or later, and `update` refuses on an older one
 with her ([ADR 0012](docs/adr/0012-lanes-build-with-bmads-developer-agent.md)). A project that stays on
 BMAD 7.2 stays on bmad-lanes 1.5.2.
 
-These steps were rehearsed on 2026-12-23 in a clone of this repository. Do them on one branch, for one
-pull request.
+Steps 2, 3 and 5 were rehearsed on 2026-12-23 in a clone of this repository, which has no settings of
+its own to move. Do all of them on one branch, for one pull request.
 
 1. Land or release the tickets your lanes hold, if you can. A lane in the middle of a build can also
    finish: it keeps the old skills until it merges `main` in, and BMAD 7.3 reads the plan it wrote.

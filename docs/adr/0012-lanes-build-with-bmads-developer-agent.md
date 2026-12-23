@@ -69,6 +69,29 @@ now offers to post an approval; the rule says that agents never do.
 It is a minor release. No command, option, output or exit code changes. A project on an older BMAD
 keeps working on 1.5.2, since `update` refuses there and changes nothing.
 
+## Field test
+
+On 2026-12-23, in a scratch project with six small tickets and a local bare remote, fresh Claude
+subagents (Sonnet) were each given only the message `start` types and the lane's folder. Checked
+afterwards in git:
+
+- `ticket 1.2`, with a person: claimed with `--human`, and stopped for the plan with no file touched, as
+  the ticket has `plan_checkpoint`. Once approved, she wrote the test first, recorded its red run,
+  committed, and landed without asking. The gate passed the branch.
+- `auto LANES`, first round: 1.1 and 1.3, each built by its own subagent, reviewed by a subagent of that
+  one, and landed. Once merged, lanes read all three as landed from their `*-result.md`.
+- `auto LANES`, second round: 1.4 has `plan_checkpoint` and was passed over. 1.5's criteria contradict
+  each other: it ended `blocked`, and the loop stopped. 1.6, ready and free, was not claimed.
+
+It found one trap in BMAD 7.3.0. The agent's template asks for the ticket's "exact id" in the result
+file. One wrote the ref, `1.1`, where `tickets.py mark` had written `1`. `tickets.py` then no longer
+takes the file for the ticket's, so a finished ticket reads as not built. The rules now say to keep
+that line.
+
+Not measured: a lane that `start` opened, in its sandbox and terminal, building with this agent; a
+landing on GitHub by her; `ORCHESTRATE` in a lane; and the code review rule. The sandbox engine alone
+was given the file operations `tickets.py` now uses (#160), and allowed them.
+
 ## Consequences
 
 - A project updates BMAD first and bmad-lanes second, in one pull request. UPGRADING.md has the steps.
