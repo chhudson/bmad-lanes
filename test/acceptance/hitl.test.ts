@@ -1,9 +1,9 @@
 /**
  * Human in the loop: BMAD's `hitl`, `plan_checkpoint` and `done_checkpoint` survive into lanes.
  *
- * BMAD 7.2.1's unattended loop skips a `hitl` ticket because "part of that ticket needs a
- * person", and only the orchestrator honours the checkpoints; the build itself never reads them
- * (`bmad-agent-dev/references/unattended.md`). ADR 0001 lists them as the human gates. Here lanes
+ * BMAD 7.2.1's unattended loop skipped a `hitl` ticket because "part of that ticket needs a person"
+ * (`bmad-agent-dev/references/unattended.md`). 7.3 has no such loop, and lanes' own passes one over
+ * (ADR 0012). ADR 0001 lists the three flags as the human gates. Here lanes
  * carries the flags on every ticket, and enforces `hitl` at claim time: an agent's claim on such a
  * ticket is refused, and a person's (`--human`) is not.
  *

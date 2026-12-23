@@ -43,8 +43,8 @@ usage: npx bmad-lanes <command> [options]
   start <lane> --loop [--terminal <kind>] [--space <name>] [--model <name>] [--dry-run]
                                   start a lane: make its worktree if need be, claim the
                                   ticket here, then open Claude Code on it under the lane
-                                  policy (--loop: the dev agent's unattended loop, which
-                                  claims each ticket itself)
+                                  policy (--loop: the ready tickets one after another,
+                                  each claimed as the loop reaches it)
   remove-v0 [--dry-run] [--archive <file>]
                                   take bmad-beads-template v0 out of this project:
                                   archive beads, remove v0's files, stage it all,
@@ -56,7 +56,8 @@ usage: npx bmad-lanes <command> [options]
               start runs in; at a terminal, start asks when there are several)
   --model     the model start opens Claude Code on, such as opus
               (default: LANES_MODEL, else Claude Code's own default)
-  --human     start: a person builds with bmad-build; --auto (the default) runs bmad-build-auto
+  --human     start: BMAD's developer agent builds with a person in the chat; --auto (the
+              default) has her build on her own
   --archive   where remove-v0 puts the beads archive (outside the repository)
   --force     replace owned files that were edited by hand or not written by bmad-lanes
   --dry-run   say what would change, and write nothing

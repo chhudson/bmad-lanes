@@ -6,8 +6,8 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { REPO_ROOT } from "./support/paths.ts";
 import { check, run } from "./support/proc.ts";
@@ -53,7 +53,7 @@ test("rules: BMAD's resolver accepts the section for every installed skill, with
   }
 });
 
-test("rules: the build skills and the dev agent resolve with the lanes instructions", TIMEOUT, async (t) => {
+test("rules: the old build skills still resolve with the lanes instructions, and land without asking", TIMEOUT, async (t) => {
   const { o } = await installed(t);
 
   const auto = surface(await resolve(o, "bmad-build-auto"), "workflow");
@@ -79,16 +79,8 @@ test("rules: the build skills and the dev agent resolve with the lanes instructi
   for (const steps of [auto["activation_steps_append"], build["activation_steps_append"]]) {
     assert.match(JSON.stringify(steps), /`--initiative <folder>` when `tickets\.py find` needed the ticket's folder/);
   }
-  // ADR 0006: test-first and the lane's port are the project's rules, for every build skill, not
-  // habits of one person's own settings.
   for (const [skill, facts] of [["bmad-build-auto", autoFacts], ["bmad-build", JSON.stringify(build["persistent_facts"])]] as const) {
-    assert.match(facts, /test first/i, `${skill}: the test-first rule`);
-    assert.match(facts, /watch it fail/, `${skill}: a test is seen failing before the code`);
-    assert.match(facts, /lane\.port/, `${skill}: servers listen on the lane's port`);
-    // ADR 0007: a lane bmad-lanes start opens has its port in LANES_PORT, which comes first.
-    assert.match(facts, /`LANES_PORT` when it is set, else `lane\.port`/, `${skill}: LANES_PORT first`);
-    assert.match(facts, /check, don't assume/, `${skill}: facts about others' code are checked, not remembered`);
-    assert.match(facts, /Record each such fact in the plan with where you checked it/, `${skill}: the evidence is recorded`);
+    projectRules(skill, facts);
   }
   assert.match(JSON.stringify(build["activation_steps_append"]), /--human/, "an interactive build is a person's claim");
   // #111: the person's build had no word for a heartbeat that fails, which since 1.1.0 includes
@@ -98,19 +90,110 @@ test("rules: the build skills and the dev agent resolve with the lanes instructi
     /If heartbeat exits with a code other than 0 or 3, lanes could not check this lane's claim: tell the user what lanes said and stop until they decide/,
     "the person's activation check says what to do when heartbeat fails",
   );
-  assert.match(String(build["on_complete"]), /offer `\.lanes\/lanes land`/);
+  landsWithoutAsking("bmad-build", String(build["on_complete"]));
+});
 
-  const review = surface(await resolve(o, "bmad-code-review"), "workflow");
-  assert.match(String(review["on_complete"]), /landing/);
+/**
+ * ADR 0006: test-first and the lane's port are the project's rules, for every skill that builds, not
+ * habits of one person's own settings.
+ */
+function projectRules(skill: string, facts: string): void {
+  assert.match(facts, /test first/i, `${skill}: the test-first rule`);
+  assert.match(facts, /watch it fail/, `${skill}: a test is seen failing before the code`);
+  // ADR 0007: a lane bmad-lanes start opens has its port in LANES_PORT, which comes first.
+  assert.match(facts, /`LANES_PORT` when it is set, else `lane\.port`/, `${skill}: servers listen on the lane's port, LANES_PORT first`);
+  assert.match(facts, /check, don't assume/, `${skill}: facts about others' code are checked, not remembered`);
+  assert.match(facts, /Record each such fact in the ticket's result file or plan with where you checked it/, `${skill}: the evidence is recorded`);
+}
 
+/** ADR 0012 (#159, item 1): landing opens a pull request and merges nothing, so nobody is asked first. */
+function landsWithoutAsking(skill: string, onComplete: string): void {
+  assert.match(onComplete, /run `\.lanes\/lanes land` now, without asking/, `${skill}: lands`);
+  assert.doesNotMatch(onComplete, /offer|when the user agrees/, `${skill}: and offers nothing first`);
+  assert.match(onComplete, /Never merge the pull request/, `${skill}: the merge stays the owner's`);
+}
+
+/** The files Amelia is told to read in one mode, as BMAD's own renderer writes them: name to text. */
+async function rendered(o: Checkout, interactive: boolean): Promise<Record<string, string>> {
+  const skill = join(o.dir, ".claude", "skills", "bmad-agent-dev");
+  const workflow = await check(
+    "uv",
+    ["run", "--quiet", join("_bmad", "scripts", "render_skill.py"), "--project-root", o.dir, "--skill", skill, "--require-version", "2", "--set", `workflow.interactive=${interactive}`],
+    { cwd: o.dir, env: o.world.env },
+  );
+  const build = /Read `([^`]+\/references\/build\.md)`/.exec(workflow)?.[1];
+  assert.ok(build, workflow);
+  const files: Record<string, string> = { workflow };
+  for (const name of ["build.md", "finalize.md"]) files[name] = await readFile(join(dirname(build), name), "utf8");
+  return files;
+}
+
+test("rules: BMAD's developer agent claims, renews and lands, in both of her modes", TIMEOUT, async (t) => {
+  const { o } = await installed(t);
   const dev = await resolve(o, "bmad-agent-dev");
-  assert.match(String(surface(dev, "workflow")["unattended_before"]), /\.lanes\/lanes ready` instead of `tickets\.py next`/);
+  const agent = surface(dev, "agent");
+  const facts = JSON.stringify(agent["persistent_facts"]);
+  projectRules("bmad-agent-dev", facts);
+  assert.match(facts, /never approve, merge or arm auto-merge/);
+  assert.match(facts, /\.lanes\/lanes heartbeat` at least every 10 minutes/, "the renewal fact states the budget");
+  assert.match(facts, /ORCHESTRATE.{0,40}only the one ticket this lane holds/, "an epic takes several lanes, not one");
+  // Field test, 2026-12-23: BMAD 7.3.0 asks for the ticket's "exact id" in the result file. An agent
+  // wrote the ref, `1.1`, and tickets.py no longer knew the file: `mark` failed, and it read as unbuilt.
+  assert.match(facts, /keep the `ticket:` line that `tickets\.py mark` wrote/);
+
+  // One skill serves a person and an unattended run, so its one step says which claim is whose.
+  const steps = JSON.stringify(agent["activation_steps_append"]);
+  assert.match(steps, /\.lanes\/lanes claim <ref>/);
+  assert.match(steps, /`--human` when a person is in this chat, never in autonomous mode/);
+  assert.match(steps, /`--initiative <folder>` when `tickets\.py find` needed the ticket's folder/);
+  assert.match(steps, /a code other than 0 or 3/, "a heartbeat that could not check the claim stops the build (#111)");
+  // Marking it would write a plan file for a ticket that another lane may be building.
+  assert.match(steps, /never mark the ticket `blocked` for this/);
+  assert.match(steps, /`plan_checkpoint` is true/, "BMAD reads it only in autonomous mode");
+
+  const land = String(surface(dev, "workflow")["on_complete"]);
+  landsWithoutAsking("bmad-agent-dev", land);
+  assert.match(land, /`tickets\.py find <ref>` prints status `built`/, "BMAD's own reading decides, as the ticket gate's does");
+
+  // BMAD drops a key it does not know with only a warning, so read what she is really given.
+  for (const interactive of [true, false]) {
+    const files = await rendered(o, interactive);
+    const mode = interactive ? "with a person" : "autonomous";
+    assert.match(files["workflow"] ?? "", /\.lanes\/lanes claim <ref>/, `${mode}: told to claim before she is told how to build`);
+    assert.ok((files["workflow"] ?? "").indexOf(".lanes/lanes claim <ref>") < (files["workflow"] ?? "").indexOf("## Dispatch"), mode);
+    assert.match(files["finalize.md"] ?? "", /run `\.lanes\/lanes land` now, without asking/, `${mode}: told to land once she has committed`);
+    assert.ok((files["finalize.md"] ?? "").indexOf("**Commit:**") < (files["finalize.md"] ?? "").indexOf(".lanes/lanes land"), mode);
+  }
+});
+
+test("rules: LANES on the developer agent's menu is the loop that start --loop opens", TIMEOUT, async (t) => {
+  const { o } = await installed(t);
+  const menu = surface(await resolve(o, "bmad-agent-dev"), "agent")["menu"] as Array<{ code: string; prompt?: string }>;
+  assert.ok(menu.some((m) => m.code === "BUILD"), "BMAD's own actions are kept");
+  const loop = menu.find((m) => m.code === "LANES")?.prompt ?? "";
+  assert.match(loop, /\.lanes\/lanes ready`, never `tickets\.py next`/);
+  assert.match(loop, /`hitl` and `plan_checkpoint` are both false/, "what needs a person first is passed over");
+  assert.match(loop, /\.lanes\/lanes claim <ref>/);
   // ADR 0007, "--loop": under the lane policy a new claude process can neither write its folder nor
-  // reach the API, so each worker is a subagent, never BMAD's default headless or background session.
-  const worker = String(surface(dev, "workflow")["unattended_worker"]);
-  assert.match(worker, /subagent/);
-  assert.doesNotMatch(worker, /headless or background session/, "BMAD's own default is replaced");
-  assert.match(JSON.stringify(surface(dev, "agent")["persistent_facts"]), /never approve, merge or arm auto-merge/);
+  // reach the API, so each worker is a subagent.
+  assert.match(loop, /one worker, a subagent of this session/);
+  assert.match(loop, /Never start a worker as a new `claude` process/);
+  // ADR 0012: a ticket that ends blocked leaves its edits uncommitted, and a claim would carry them along.
+  assert.match(loop, /Anything else ends the loop/);
+  assert.doesNotMatch(loop, /pull request from `\.lanes\/lanes status`/, "status names no pull request; land's output does");
+  assert.match(loop, /never stash, discard or carry them to another ticket/);
+  assert.match((await rendered(o, false))["workflow"] ?? "", /^- `LANES`: /m, "autonomous mode offers it, as start --loop needs");
+});
+
+test("rules: a code review commits what it fixed, lands it again, and never approves", TIMEOUT, async (t) => {
+  const { o } = await installed(t);
+  const review = surface(await resolve(o, "bmad-code-review"), "workflow");
+  projectRules("bmad-code-review", JSON.stringify(review["persistent_facts"]));
+  const done = String(review["on_complete"]);
+  // BMAD 7.3 leaves a review's fixes uncommitted "unless the user or `on_complete` explicitly asks to commit".
+  assert.match(done, /commit the files it changed/);
+  assert.match(done, /`landing`, run `\.lanes\/lanes land`/);
+  assert.match(done, /Never approve or merge the pull request/, "BMAD 7.3 offers to post an approval");
 });
 
 test("rules: a team's own rules in rules.toml are kept and still apply", TIMEOUT, async (t) => {

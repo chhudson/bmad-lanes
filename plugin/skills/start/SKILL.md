@@ -1,5 +1,5 @@
 ---
-description: Start a lane on a BMAD ticket, or a lane running the dev agent's unattended loop, in a new terminal. A person starts lanes, since each draws on their Claude usage and works under their GitHub account.
+description: Start a lane on a BMAD ticket, or a lane that builds the ready tickets one after another, in a new terminal. A person starts lanes, since each draws on their Claude usage and works under their GitHub account.
 argument-hint: "<lane> <ticket> [--auto | --human] [--terminal <kind>] [--space <name>] [--model <name>] [--dry-run], or <lane> --loop"
 disable-model-invocation: true
 ---

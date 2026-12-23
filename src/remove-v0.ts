@@ -394,7 +394,7 @@ export async function removeV0(cwd: string, opts: RemoveV0Options): Promise<Remo
 
   result.notes.push(
     "nothing is committed: review with `git status` and `git diff --cached`, edit what is listed under byHand and mentions, then commit",
-    "next, UPGRADING.md step 4: npx -y bmad-method@7.2.1 install -m method -t claude-code -y --no-telemetry, then ask your agent for `bmad setup` and `bmad migrate method`",
+    "next, UPGRADING.md step 4: npx -y bmad-method@7.3.0 install -m method -t claude-code -y --no-telemetry, then ask your agent for `bmad setup` and `bmad migrate method`",
   );
   if (result.openWork.length || result.memories.length) {
     const held = result.heldStories.length ? `, and marks the ${result.heldStories.length} held stories blocked` : "";

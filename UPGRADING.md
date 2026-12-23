@@ -3,6 +3,54 @@
 What to do when a bmad-lanes release asks for more than `npx bmad-lanes update`. The newest
 release comes first.
 
+## v1.6.0: BMAD 7.3
+
+bmad-lanes 1.6.0 needs BMAD 7.3.0 or later, and `update` refuses on an older one. BMAD 7.3 deprecates
+`bmad-build` and `bmad-build-auto`: its developer agent, `bmad-agent-dev`, builds now, and lanes builds
+with her ([ADR 0012](docs/adr/0012-lanes-build-with-bmads-developer-agent.md)). A project that stays on
+BMAD 7.2 stays on bmad-lanes 1.5.2.
+
+Steps 2, 3 and 5 were rehearsed on 2026-12-23 in a clone of this repository, which has no settings of
+its own to move. Do all of them on one branch, for one pull request.
+
+1. Land or release the tickets your lanes hold, if you can. A lane in the middle of a build can also
+   finish: it keeps the old skills until it merges `main` in, and BMAD 7.3 reads the plan it wrote.
+2. In the main checkout, on a new branch from `origin/main`, update BMAD's skills. `update` takes the
+   newest release, whichever version of the installer you name:
+
+   ```bash
+   npx -y bmad-method@latest update -y --no-telemetry
+   ```
+
+   It says "updated, with problems" and names `bmad-ingest` and `bmad-qa-generate-e2e-tests`, which
+   7.3 retired. Step 3 removes them.
+3. Start your coding agent and say `bmad setup`. It refreshes `_bmad/`, where lanes finds `tickets.py`,
+   and offers to remove the retired skills. Skipping it leaves 7.2's scripts under 7.3's skills.
+4. Move your own settings, if you have any in `_bmad/custom/`:
+   - `bmad-build.toml` and `bmad-build-auto.toml` do not reach the developer agent. Ask
+     `bmad-customize` to move them to `bmad-agent-dev.toml`. Leave `on_complete` out of its
+     `[workflow]` table: one value replaces another, so yours would replace the step that lands.
+   - A rule of yours in `rules.toml` that matches `bmad-build` needs a twin for `bmad-agent-dev`, whose
+     `persistent_facts` are under `[rules.agent]` with `surface = "agent"`.
+   - In `bmad-code-review.toml`, `quick_lenses` and `thorough_lenses` stop a review from starting.
+     They are now `medium_lenses` and `high_lenses`.
+5. Update bmad-lanes, commit everything, and land it:
+
+   ```bash
+   npx bmad-lanes@1.6.0 update
+   ```
+
+6. Update the `lanes` plugin in Claude Code, if you use it.
+
+What you will notice:
+
+- `start` opens `/bmad-agent-dev`. A build writes `*-result.md` where it used to write `*-plan.md`.
+- A build in a lane lands without asking first. Landing opens a pull request; you still merge.
+- With `--human`, the agent stops for you to approve a plan only on a ticket with `plan_checkpoint`.
+  `bmad-build` stopped on every ticket. Ask Sofia to set the flag where you want that.
+- `start --loop` passes over a ticket with `plan_checkpoint`, and stops at the first ticket that does
+  not land.
+
 ## v1.0.0: from bmad-beads-template v0.5 to bmad-lanes
 
 v1 is not a template release, and v0's template updater (`update_from_template.py`,
@@ -97,7 +145,7 @@ It stages the removals and commits nothing. What it lists for you:
 
 - Edited `_bmad/custom/` overrides. Keep only your own lines, in a file that holds nothing of
   v0's. BMAD 7 appends lists from each layer but replaces single values, so a v0 `on_complete`
-  left in `bmad-build-auto.toml` would replace the one bmad-lanes adds: the build would run
+  carried into `bmad-agent-dev.toml` would replace the one bmad-lanes adds: the build would run
   beads' sync instead of landing. Step 4 checks what you keep against BMAD 7.
 - An edited `AGENTS.md`: remove v0's section, "Agent operating protocol — BMAD × beads", from the
   line it names to the end, after moving any lines of your own out of it.
@@ -110,12 +158,12 @@ Review with `git diff --cached`, make those edits, and commit.
 
 ### 4. BMAD 6 to BMAD 7
 
-Install BMAD 7 over BMAD 6. 7.2.1 is the release bmad-lanes 1.0 is tested with.
+Install BMAD 7 over BMAD 6. bmad-lanes 1.6.0 needs 7.3.0 or later. The rehearsals were on 7.2.1.
 `--no-telemetry` turns off the reporting of the `skills` CLI that BMAD's installer wraps; use it
 in a client's project.
 
 ```bash
-npx -y bmad-method@7.2.1 install -m method -t claude-code -y --no-telemetry
+npx -y bmad-method@7.3.0 install -m method -t claude-code -y --no-telemetry
 ```
 
 It reports the BMAD 6 install it found and goes on: `-y` takes the defaults, which skips its
@@ -140,12 +188,13 @@ uv run --quiet _bmad/scripts/resolve_customization.py --skill "$PWD/.claude/skil
 ```
 
 It exits 1 on a key the skill does not expose. BMAD 6's `[[workflow.review_layers]]` is one: in
-`bmad-build`, `bmad-build-auto` and `bmad-code-review`, a reviewer of your own becomes a table in
-`[[workflow.quick_lenses]]`, `[[workflow.thorough_lenses]]` or both, with the same `id`, `name`
-and `instruction`. BMAD adds it to its own lenses. An override named for a skill BMAD 7 retired is
+`bmad-code-review`, a reviewer of your own becomes a table in `[[workflow.medium_lenses]]`,
+`[[workflow.high_lenses]]` or both, with the same `id`, `name` and `instruction`. BMAD adds it to its
+own lenses. The developer agent, `bmad-agent-dev`, takes extra checks for her reviews as text, in
+`extra_review_lenses`. An override named for a skill BMAD 7 retired is
 never read, and `--check` cannot see it: of v0's ten, those for `bmad-architecture`,
 `bmad-correct-course`, `bmad-create-epics-and-stories`, `bmad-prd`, `bmad-product-brief` and
-`bmad-sprint-planning` have no skill in 7.2.1. Move their lines to the skill that took over the
+`bmad-sprint-planning` have no skill in BMAD 7. Move their lines to the skill that took over the
 work. For `bmad-architecture` that is the agent `bmad-agent-architect`, which takes
 `persistent_facts` and `activation_steps_append` under `[agent]`, not `[workflow]`.
 
@@ -153,8 +202,7 @@ BMAD 6 modules outside BMAD's core are not upgraded with it. Setup leaves their 
 `.claude/skills/` and their folders in `_bmad/`; remove them, with any hooks they put in
 `.claude/settings.json`. `bmad setup` can add BMAD 7 successors: `toolsmith` for bmb, `creative`
 for cis. Do not run `bmad-loop` in a project that uses lanes, because it takes tickets without
-claiming them. The dev agent's unattended loop does that job, and bmad-lanes points it at
-`lanes ready`.
+claiming them. `bmad-lanes start <lane> --loop` does that job.
 
 Setup leaves removed modules' tables in `_bmad/config.toml` (`[modules.cis]` and the cis agents,
 in the rehearsal). BMAD calls that file installer-managed, so leave them; they name no skill that
@@ -219,8 +267,7 @@ uv run _bmad/method/scripts/tickets.py mark <ref> blocked --blocked "<what it wa
 `tickets.py status` counts it as in progress. Add any note first: `tickets.py note` refuses a
 ticket that has a plan or a status, and the mark gives it both. When the wait is over, delete the
 plan the mark made, which holds only frontmatter, and the ticket is as it was. Marking it `draft`
-instead leaves that plan behind, and `bmad-build` takes a `draft` plan for started work and asks
-to resume it. The bead itself goes where the others do: a backlog entry, a decision record, or
+instead leaves that plan behind, and a build takes a `draft` plan for started work. The bead itself goes where the others do: a backlog entry, a decision record, or
 the archive.
 
 Put the memories that are still true in a committed file, such as `docs/memory.md`, and load it
@@ -229,15 +276,15 @@ through a rule of your own in `_bmad/custom/rules.toml`, outside the bmad-lanes 
 ```toml
 [[rules]]
 id = "project-memory"
-match = ["bmad-build", "bmad-build-auto", "bmad-code-review"]
-surface = "workflow"
+match = ["bmad-agent-dev", "bmad-agent-po"]
+surface = "agent"
 
-[rules.workflow]
+[rules.agent]
 persistent_facts = ["file:{project-root}/docs/memory.md"]
 ```
 
-A second rule with `surface = "agent"`, `[rules.agent]` and the agents' names
-(`bmad-agent-dev`, `bmad-agent-po`, …) gives it to the agents too. Memories about beads or the
+A second rule with `surface = "workflow"`, `[rules.workflow]` and `match = "bmad-code-review"` gives it
+to code review too. Memories about beads or the
 bridge can go. Commit.
 
 ### 7. Install bmad-lanes

@@ -246,6 +246,50 @@ test("install: refuses without BMAD 7, and --dry-run writes nothing", TIMEOUT, a
   assert.match(r.stdout, /bmad setup/);
 });
 
+test("install and update: refuse a BMAD older than 7.3.0, whose developer agent the rules cannot reach, and write nothing", TIMEOUT, async (t) => {
+  // ADR 0012. BMAD records its version in each skills folder it was installed into.
+  const { o } = await fresh(t);
+  const record = ".claude/skills/bmod-method/bmod.toml";
+  const now = await o.read(record);
+  const as = (version: string): string => now.replace(/^version = "[^"]*"/m, `version = "${version}"`);
+  assert.notEqual(as("7.2.1"), now, "the record has a version line to change");
+
+  await o.write(record, as("7.2.1"));
+  const old = await bmadLanes(o, "install");
+  assert.equal(old.code, 1, JSON.stringify(old.json));
+  assert.match(old.json.message ?? "", /needs BMAD 7\.3\.0 or later/);
+  assert.match(old.json.message ?? "", /7\.2\.1/);
+  assert.match(old.json.message ?? "", /npx bmad-method/, "it says how to update BMAD");
+  assert.match(old.json.message ?? "", /bmad setup/);
+  assert.equal(existsSync(join(o.dir, MANIFEST)), false, "nothing written");
+  assert.equal((await bmadLanes(o, "install", "--force")).code, 1, "--force is for edited files, not for this");
+
+  await o.write(record, now);
+  assert.equal((await bmadLanes(o, "install")).code, 0);
+  const wrote = await o.read(RULES);
+  // Two coding tools, two skills folders: the older one counts, since either tool may build a ticket.
+  await o.write(".agents/skills/bmod-method/bmod.toml", as("7.2.1"));
+  const mixed = await bmadLanes(o, "update");
+  assert.equal(mixed.code, 1);
+  assert.match(mixed.json.message ?? "", /\.agents\/skills/, "it names the folder that is behind");
+  assert.equal(await o.read(RULES), wrote);
+
+  for (const later of ["7.3.1", "7.10.0", "8.0.0", "7.4.0-next.2"]) {
+    await o.write(".agents/skills/bmod-method/bmod.toml", as(later));
+    assert.equal((await bmadLanes(o, "update")).code, 0, later);
+  }
+});
+
+test("install: goes on, with a note, where BMAD's version cannot be read", TIMEOUT, async (t) => {
+  // A team can keep BMAD's skills outside the repository, in each person's own folder.
+  const { o } = await fresh(t);
+  assert.ok(!(await bmadLanes(o, "install", "--dry-run")).json.notes?.some((n) => /BMAD's version/.test(n)), "no note when it was read");
+  await rm(join(o.dir, ".claude", "skills", "bmod-method"), { recursive: true });
+  const r = await bmadLanes(o, "install");
+  assert.equal(r.code, 0, JSON.stringify(r.json));
+  assert.ok(r.json.notes?.some((n) => /could not read BMAD's version/.test(n) && /7\.3\.0 or later/.test(n)), JSON.stringify(r.json.notes));
+});
+
 test("install: notes when CLAUDE.md would hide AGENTS.md from Claude Code", TIMEOUT, async (t) => {
   const { o } = await fresh(t);
   await o.write("CLAUDE.md", "# Project\n");

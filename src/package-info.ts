@@ -11,3 +11,9 @@ export const VERSION: string = (() => {
   if (typeof pkg.version !== "string") throw new Error("bmad-lanes: package.json has no version");
   return pkg.version;
 })();
+
+/** Whether `version` is `min` or later, by its three numbers: a pre-release counts as its release. */
+export function atLeast(version: string, min: readonly [number, number, number]): boolean {
+  const [a = 0, b = 0, c = 0] = version.split("-")[0]?.split(".").map(Number) ?? [];
+  return a !== min[0] ? a > min[0] : b !== min[1] ? b > min[1] : c >= min[2];
+}

@@ -24,7 +24,7 @@ import { Git } from "./git.ts";
 import { chooseSpace, type Ask, type Space } from "./herdr.ts";
 import { MANIFEST, WORKTREES } from "./install.ts";
 import { laneIdFor, portFor } from "./lane.ts";
-import { VERSION } from "./package-info.ts";
+import { atLeast, VERSION } from "./package-info.ts";
 import { lanePolicy } from "./lane-policy.ts";
 import { firstLine, run } from "./proc.ts";
 import { describeSession, sessionsIn } from "./sessions.ts";
@@ -35,16 +35,11 @@ const TICKET = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 /**
- * The first bmad-lanes whose lanes and rules a lane relies on: `LANES_PORT` and subagent workers in
- * the rules, and lanes' own snapshots where the policy closes the cache. The lane runs the version
+ * The first bmad-lanes whose rules a lane relies on: they make BMAD's developer agent, whom start
+ * opens, claim, renew and land, and give her the loop (ADR 0012). The lane runs the version
  * origin/main pins, so that pin must be this one or later.
  */
-const START_SINCE = [1, 1, 0] as const;
-
-function atLeast(version: string, min: readonly [number, number, number]): boolean {
-  const [a = 0, b = 0, c = 0] = version.split("-")[0]?.split(".").map(Number) ?? [];
-  return a !== min[0] ? a > min[0] : b !== min[1] ? b > min[1] : c >= min[2];
-}
+const START_SINCE = [1, 6, 0] as const;
 
 /**
  * The folder npx runs from: the user's own (`~/.cache/bmad-lanes/npx`, mode 0700), as the plugin's
@@ -418,7 +413,7 @@ export async function start(cwd: string, o: StartOptions): Promise<StartResult> 
 async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<StartResult> {
   const { kind, chosen, model } = check(o);
   r.model = model;
-  const what = o.loop ? "the dev agent's unattended loop" : `ticket ${o.ticket}`;
+  const what = o.loop ? "the ready tickets, one after another" : `ticket ${o.ticket}`;
   o.say(`bmad-lanes start: lane ${o.lane}, ${what} (${r.mode})${o.dryRun ? "; dry run: nothing is made, claimed or opened" : ""}`);
 
   // The main checkout, found by reading files: no git runs before the checks. start runs nowhere
@@ -550,10 +545,11 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
     `CLAUDE_ENV_FILE=${envFile}`,
     `LANES_PORT=${port}`,
   ];
-  // BMAD looks a bare ref up in the active initiative first. Its build skill halts when that finds no
-  // ticket, or when the ref could name several.
+  // BMAD looks a bare ref up in the active initiative first, and tickets.py refuses one that finds no
+  // ticket there, or that could name several.
   const where = o.initiative ? ` (tickets.py find ${o.initiative} ${o.ticket})` : "";
-  const prompt = o.loop ? "/bmad-agent-dev UNATTENDED" : `/${o.human ? "bmad-build" : "bmad-build-auto"} ticket ${o.ticket}${where}`;
+  // `auto` is the developer agent's word for autonomous mode, and LANES an action the rules add to her menu.
+  const prompt = `/bmad-agent-dev ${o.human ? "" : "auto "}${o.loop ? "LANES" : `ticket ${o.ticket}${where}`}`;
   const argv = [
     "env",
     ...vars,

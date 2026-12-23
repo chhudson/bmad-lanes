@@ -7,7 +7,7 @@
  *   2.1 Cart totals          edits app/cart.ts
  *   2.2 Cart badge           edits the same line of app/cart.ts (the conflicting landings)
  *
- * The layout is BMAD 7.2.1's repo store: an initiative folder with its own file and a tickets/
+ * The layout is BMAD 7.3.0's repo store: an initiative folder with its own file and a tickets/
  * folder listing the epics, each epic with its own file and a tickets/ folder listing entries.
  */
 

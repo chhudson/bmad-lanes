@@ -1,6 +1,6 @@
 {
   "name": "bmad-lanes",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Coordination for people and coding agents building from one BMAD 7 plan in parallel lanes",
   "license": "MIT",
   "homepage": "https://github.com/chhudson/bmad-lanes#readme",

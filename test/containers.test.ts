@@ -1,5 +1,5 @@
 /**
- * Which top folders of a BMAD plan this provider reads as ticket containers: the ones BMAD 7.2.1's
+ * Which top folders of a BMAD plan this provider reads as ticket containers: the ones BMAD 7.3.0's
  * `tickets.py` reads (`CONTAINER_DIR_RE`, and a `<folder>.md` of their own, which the gate tests
  * check). Not in the conformance suite: it tests this provider's reading of BMAD's layout.
  */
