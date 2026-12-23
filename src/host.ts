@@ -3,7 +3,8 @@
  * them, for the hermetic suite and plain git remotes; `github` is the default.
  *
  * Built so far: opening the lane's pull request or marking it ready for review (`land`), and
- * listing the open pull requests, which decides whether a `landing` claim still lives (ADR 0003).
+ * listing the open pull requests, which decides whether a `landing` claim still lives (ADR 0003) and
+ * whether `bmad-lanes close` may delete a branch (ADR 0013).
  * Protecting main is a ruleset, set by `bmad-lanes protect`. Not built: arming auto-merge (tier-1
  * agents never do, ADR 0001), and posting a status check, which nothing needs yet: the gate's own
  * job reports one.
@@ -34,10 +35,11 @@ export interface HostAdapter {
   /** Puts the lane's pull request up for review. Throws, changing nothing more, if it cannot. */
   land(lane: Lane, landing: Landing): Promise<HostOperation[]>;
   /**
-   * The head branches of the open pull requests, or undefined when the host cannot say: no host,
-   * no token, no network. Undefined keeps every `landing` claim live, which is the safe reading.
+   * The head branches of the open pull requests, each with its pull request's web address, or
+   * undefined when the host cannot say: no host, no token, no network. Undefined keeps every
+   * `landing` claim live, which is the safe reading.
    */
-  openBranches(lane: Lane): Promise<ReadonlySet<string> | undefined>;
+  openBranches(lane: Lane): Promise<ReadonlyMap<string, string> | undefined>;
   /**
    * Protects main with the rules ADR 0001 sets, keeping every check main already requires and
    * adding the ones `rules` names. Returns what it did and the checks main now requires. Throws if

@@ -3,8 +3,10 @@
  * on the shared remote.
  */
 
-import { hostname, userInfo } from "node:os";
-import { basename, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { homedir, hostname, userInfo } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { Failed } from "./errors.ts";
 import { Git } from "./git.ts";
 
@@ -37,6 +39,30 @@ export function laneIdFor(top: string): string {
   return `${part(userInfo().username)}@${part(host)}/${part(basename(top))}`;
 }
 
+/** `p` with its symlinks resolved, or only made absolute when nothing is there. */
+export function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+/** The user's own cache folder for bmad-lanes: `$XDG_CACHE_HOME/bmad-lanes`, else `~/.cache/bmad-lanes`. */
+export function cacheHome(): string {
+  return join(process.env["XDG_CACHE_HOME"] || join(homedir(), ".cache"), "bmad-lanes");
+}
+
+/**
+ * The lane's own cache folder, `<cache home>/lanes/<key of its worktree>`, which `start` makes and
+ * `close` deletes. Its `npm` and `uv` folders are the only caches the lane may write; its `env.sh`,
+ * which points the lane's Bash commands at them, stays out of the lane's reach. The key is that of the
+ * worktree's real path, so ask for it while the worktree is there.
+ */
+export function laneCacheOf(worktree: string): string {
+  return join(cacheHome(), "lanes", createHash("sha256").update(real(worktree)).digest("hex").slice(0, 16));
+}
+
 /**
  * A port for the lane's runtime resources, derived from its lane id so it stays the same from
  * claim to claim, and moved past any port a live lane already uses.
@@ -51,6 +77,9 @@ export function portFor(laneId: string, taken: ReadonlySet<number>): number {
   while (taken.has(port)) port = port === 39999 ? 20000 : port + 1;
   return port;
 }
+
+/** A ticket's ref, such as `1.2`, or a name BMAD gives one. */
+export const TICKET = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 
 /** BMAD's `title_slug` (tickets.py 7.3.0), so a lane branch reads like the plan file's name. */
 export function titleSlug(title: string): string {

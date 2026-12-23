@@ -9,14 +9,17 @@
  *   protect   on GitHub, require pull requests and the ticket gate on main
  *   lane      a new lane: a worktree of this clone in .lanes/worktrees/<name>
  *   start     start a lane: make it if need be, claim its ticket here, open its session
+ *   close     take a finished lane down: its worktree, its landed branches and its cache
  *   remove-v0 take bmad-beads-template v0 out of a project (UPGRADING.md, steps 2 and 3)
  *
- * Exit 0 done, 1 error, 3 refused (nothing written), 4 (start) the remote could not be reached.
+ * Exit 0 done, 1 error, 3 refused (nothing written or removed), 4 (start, close) the remote could
+ * not be reached.
  * `--json` prints one JSON object instead.
  */
 
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { close, CloseStopped, closingLines } from "./close.ts";
 import { EXIT } from "./contract.ts";
 import { Failed } from "./errors.ts";
 import { install, InstallRefused, type InstallResult } from "./install.ts";
@@ -45,6 +48,10 @@ usage: npx bmad-lanes <command> [options]
                                   ticket here, then open Claude Code on it under the lane
                                   policy (--loop: the ready tickets one after another,
                                   each claimed as the loop reaches it)
+  close [<lane>] [--dry-run]      take a finished lane down: its worktree, the branches of the
+                                  tickets it landed, here and on origin, and its cache; it
+                                  refuses, and says why, when anything would be lost
+                                  (no name: every finished lane)
   remove-v0 [--dry-run] [--archive <file>]
                                   take bmad-beads-template v0 out of this project:
                                   archive beads, remove v0's files, stage it all,
@@ -60,7 +67,7 @@ usage: npx bmad-lanes <command> [options]
               default) has her build on her own
   --archive   where remove-v0 puts the beads archive (outside the repository)
   --force     replace owned files that were edited by hand or not written by bmad-lanes
-  --dry-run   say what would change, and write nothing
+  --dry-run   say what would change, and write or remove nothing
   --json      print one JSON object
   --version   print the version
 `;
@@ -150,7 +157,7 @@ async function main(argv: string[]): Promise<number> {
     return command || values.help ? EXIT.ok : EXIT.error;
   }
   const takes = command === "lane" ? 1 : 0;
-  if (command !== "start" && rest.length !== takes) {
+  if (command !== "start" && command !== "close" && rest.length !== takes) {
     throw new Failed("error", takes ? `usage: bmad-lanes lane <name>` : `bmad-lanes ${command} takes no arguments, got "${rest.join(" ")}"`);
   }
 
@@ -229,6 +236,37 @@ async function main(argv: string[]): Promise<number> {
         say(e.result, () => {
           for (const n of e.result.notes) console.log(`note: ${n}`);
           console.error(`bmad-lanes start: ${e.message}`);
+        });
+        return e.code;
+      }
+    }
+    case "close": {
+      if (rest.length > 1) throw new Failed("error", "usage: bmad-lanes close [<lane>] [--dry-run]: one lane, or no name for every finished one");
+      const named = rest.length === 1;
+      const dryRun = values["dry-run"] ?? false;
+      try {
+        const r = await close(process.cwd(), {
+          lane: rest[0] ?? null,
+          dryRun,
+          done: (l) => {
+            if (json) return;
+            const stopped = l.failure !== null || (named && l.unfinished.length > 0);
+            (stopped ? console.error : console.log)(closingLines(l, { dryRun, named }).join("\n"));
+          },
+        });
+        say(r, () => {
+          if (r.lanes.length === 0) console.log("there are no lanes here to close");
+          if (r.lanes.some((l) => l.unfinished.length > 0)) console.log("bmad-lanes close <lane> says how to remove an unfinished one by hand");
+          if (r.lanes.some((l) => l.removed.length > 0)) {
+            console.log(`Claude Code sessions: close sees those of one account, ${r.claudeConfigDir ? `CLAUDE_CONFIG_DIR=${r.claudeConfigDir}` : "the default folder's (CLAUDE_CONFIG_DIR is not set)"}`);
+          }
+        });
+        return EXIT.ok;
+      } catch (e) {
+        if (!(e instanceof CloseStopped)) throw e;
+        say(e.result, () => {
+          // What stopped a lane has been printed with it.
+          if (e.result.lanes.length === 0) console.error(`bmad-lanes close: ${e.message}`);
         });
         return e.code;
       }

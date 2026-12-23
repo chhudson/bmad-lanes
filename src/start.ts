@@ -12,26 +12,24 @@
  * keeps that branch's pin, which once misread a landed claim (S1).
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { checkedClone, checkedRecords, mainCheckoutAround, recordFolders } from "./clone.ts";
 import type { Claim, ClaimOutput, HeartbeatOutput, StatusOutput } from "./contract.ts";
 import { EXIT } from "./contract.ts";
 import { Failed } from "./errors.ts";
 import { Git } from "./git.ts";
 import { chooseSpace, type Ask, type Space } from "./herdr.ts";
 import { MANIFEST, WORKTREES } from "./install.ts";
-import { laneIdFor, portFor } from "./lane.ts";
+import { cacheHome, laneCacheOf, laneIdFor, portFor, real, TICKET } from "./lane.ts";
 import { atLeast, VERSION } from "./package-info.ts";
 import { lanePolicy } from "./lane-policy.ts";
 import { firstLine, run } from "./proc.ts";
-import { describeSession, sessionsIn } from "./sessions.ts";
+import { describeSessions, sessionsIn } from "./sessions.ts";
 import { byHand, isTerminalKind, openTerminal, shellLine, shellQuote, TERMINALS, type Opened, type Session, type TerminalKind } from "./terminals.ts";
 import { NAME, newLane, notOnMain } from "./worktree.ts";
 
-const TICKET = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 /**
@@ -160,100 +158,6 @@ async function pinnedOnMain(git: Git): Promise<string> {
   return version;
 }
 
-function real(p: string): string {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolve(p);
-  }
-}
-
-/**
- * Checks that git in the clone follows no pointer a lane could have rewritten before 1.1.0's policy
- * closed them: no `commondir` in the main checkout's git folder, where git never writes one. Git
- * would follow it to another git folder's config, so this runs before any git does.
- */
-function checkMainGitDir(gitDir: string): void {
-  if (existsSync(join(gitDir, "commondir"))) {
-    throw new Failed(
-      "error",
-      `${join(gitDir, "commondir")} exists, and git never writes one in a main checkout's git folder: it points this clone's git at another git folder, and so at another config. Look at it and remove it, then start lanes`,
-    );
-  }
-}
-
-/**
- * A pointer file's path as git reads one: the whole file less its trailing CR and LF, after
- * `prefix`. Anything else (padding, a second line, a missing prefix) is not a pointer git follows
- * there, so it is no pointer here either.
- */
-function pointer(text: string, prefix: string): string | null {
-  const body = text.replace(/[\r\n]+$/, "");
-  if (!body.startsWith(prefix)) return null;
-  const path = body.slice(prefix.length);
-  return path !== "" && !/[\r\n]/.test(path) && path === path.trim() ? path : null;
-}
-
-async function readPointer(file: string, prefix = ""): Promise<string | null> {
-  try {
-    return pointer(await readFile(file, "utf8"), prefix);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Every worktree's git folder the main checkout records, each checked as files, never through git
- * in a worktree, whose `.git` file a lane could have rewritten before 1.1.0: the worktree's `.git`
- * file names the record, and the record's `commondir` leads back to `gitDir`. A record whose
- * worktree is gone is skipped, as `git worktree prune` would remove it. Returns each worktree's
- * `.git` path, resolved, with its record.
- */
-/** Every folder under `<gitDir>/worktrees`, whatever state its record is in. */
-async function recordFolders(gitDir: string): Promise<string[]> {
-  const records = join(gitDir, "worktrees");
-  try {
-    return (await readdir(records)).map((n) => join(records, n));
-  } catch {
-    return [];
-  }
-}
-
-async function checkedRecords(gitDir: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  for (const d of await recordFolders(gitDir)) {
-    const back = await readPointer(join(d, "gitdir"));
-    if (back === null) continue;
-    const dotGit = resolve(d, back);
-    if (!existsSync(dotGit)) continue;
-    const points = await readPointer(dotGit, "gitdir: ");
-    const common = await readPointer(join(d, "commondir"));
-    const worktree = dotGit.replace(/\/\.git$/, "");
-    if (points === null || common === null || real(resolve(worktree, points)) !== real(d) || real(resolve(d, common)) !== real(gitDir)) {
-      throw new Failed(
-        "error",
-        `the git pointers of ${worktree} disagree with the main checkout's record of it, ${d}: git outside the sandbox would follow them to another git folder, and so to another config. Look at that lane, or remove it with git worktree remove --force, then start again`,
-      );
-    }
-    out.set(real(dotGit), d);
-  }
-  return out;
-}
-
-/** The user's own cache folder for bmad-lanes: `$XDG_CACHE_HOME/bmad-lanes`, else `~/.cache/bmad-lanes`. */
-function cacheHome(): string {
-  return join(process.env["XDG_CACHE_HOME"] || join(homedir(), ".cache"), "bmad-lanes");
-}
-
-/**
- * The lane's own cache folder, `<cache home>/lanes/<key of its worktree>`. Its `npm` and `uv`
- * folders are the only caches the lane may write; its `env.sh`, which points the lane's Bash
- * commands at them, stays out of the lane's reach.
- */
-function laneCacheOf(worktree: string): string {
-  return join(cacheHome(), "lanes", createHash("sha256").update(real(worktree)).digest("hex").slice(0, 16));
-}
-
 async function writeLaneCache(dir: string, worktree: string): Promise<string> {
   for (const d of [dir, join(dir, "npm"), join(dir, "uv")]) await mkdir(d, { recursive: true, mode: 0o700 });
   const file = join(dir, "env.sh");
@@ -268,19 +172,6 @@ async function writeLaneCache(dir: string, worktree: string): Promise<string> {
   ];
   await writeFile(file, `${lines.join("\n")}\n`, { mode: 0o600 });
   return file;
-}
-
-/** The git folder of the checkout `cwd` is in, found by reading files: the nearest `.git` folder above it. */
-function gitFolderAbove(cwd: string): string | null {
-  for (let dir = real(cwd); ; dir = resolve(dir, "..")) {
-    const candidate = join(dir, ".git");
-    try {
-      if (statSync(candidate).isDirectory()) return candidate;
-    } catch {
-      // not here
-    }
-    if (dir === resolve(dir, "..")) return null;
-  }
 }
 
 function originHost(url: string): string {
@@ -420,14 +311,10 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
   // inside a lane, where the nearest git folder above could be a repository a lane's agent made,
   // whose config git would obey (security review of d5efcb0). The folder found is this one or
   // above it, so outside a lane whenever this one is.
-  const insideLane = (p: string): boolean => `${real(p)}/`.includes(`/${WORKTREES}/`);
-  const notInLane = `start runs in the main checkout, not inside a lane's worktree (${WORKTREES}/): cd to the main checkout and run it there`;
-  if (insideLane(cwd)) throw new Failed("error", notInLane);
-  const above = gitFolderAbove(cwd);
-  if (!above) throw new Failed("error", `not inside a git checkout: ${cwd}`);
-  checkMainGitDir(above);
-  const records = await checkedRecords(above);
-  const root = resolve(above, "..");
+  if (mainCheckoutAround(cwd) !== null) {
+    throw new Failed("error", `start runs in the main checkout, not inside a lane's worktree (${WORKTREES}/): cd to the main checkout and run it there`);
+  }
+  const { root, gitDir: above, records } = await checkedClone(cwd, "start");
   const git = new Git(root);
   const fetched = await git.run(["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
   if (fetched.code !== 0) throw new Failed("unreachable", `cannot fetch main from origin: ${firstLine(fetched.stderr)}`);
@@ -460,12 +347,10 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
       r.notes.push(`start could not check whether a Claude Code session already runs in this lane: claude agents --json failed: ${running.unknown}`);
     } else if (running[0]) {
       const [first, ...others] = running;
-      const ours = (name: string): boolean => name === `${o.lane} · loop` || (name.startsWith(`${o.lane} · ticket `) && TICKET.test(name.slice(`${o.lane} · ticket `.length)));
-      const more = others.length > 0 ? `, and ${others.length} more` : "";
-      const back = first.attach ? `open it with claude attach ${first.attach}` : "go back to it";
+      const { which, back } = describeSessions(o.lane, first, others);
       throw new StartStopped(
         EXIT.refused,
-        `lane ${o.lane} already has a Claude Code session${describeSession(first, ours)}${more}, and two in one worktree overwrite each other's work: ${back}, or close it and start again. Nothing was claimed or opened`,
+        `lane ${o.lane} already has a Claude Code session${which}, and two in one worktree overwrite each other's work: ${back}, or close it and start again. Nothing was claimed or opened`,
         r,
       );
     }
@@ -533,7 +418,7 @@ async function steps(cwd: string, o: StartOptions, r: StartResult): Promise<Star
   const name = o.loop ? `${o.lane} · loop` : `${o.lane} · ticket ${o.ticket}`;
   // Again, as a lane made just now has a record of its own. The policy names every record folder,
   // stale or not: a dry run or --loop prunes none.
-  const recorded = await checkedRecords(gitDir);
+  const recorded = await checkedRecords(gitDir, "start");
   const own = recorded.get(real(join(r.worktree.path, ".git"))) ?? join(gitDir, "worktrees", o.lane);
   const laneGitDirs = [...(await recordFolders(gitDir)), own];
   const laneCache = laneCacheOf(r.worktree.path);

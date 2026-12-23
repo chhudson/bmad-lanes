@@ -17,7 +17,8 @@ export interface FakePull {
   title: string;
   body: string;
   head: { ref: string; repo: { full_name: string } };
-  base: { ref: string };
+  /** `repo` as GitHub gives it; left out, lanes goes by the name in origin's address. */
+  base: { ref: string; repo?: { full_name: string } };
 }
 
 export interface FakeRuleset {

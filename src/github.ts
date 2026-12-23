@@ -221,20 +221,26 @@ export async function findOpenPull(gh: GitHub, branch: string): Promise<PullRequ
 }
 
 /**
- * The head branch of every open pull request from this repository, page by page (100 a page, as
- * GitHub allows). A pull request from a fork is left out, even when its branch has the same name.
+ * The head branch of every open pull request from this repository, with that pull request's web
+ * address, page by page (100 a page, as GitHub allows). A pull request from a fork is left out, even
+ * when its branch has the same name. This repository is the one the pull request is on, by the name
+ * GitHub gives: after a rename, the old name in origin's address still answers, with the new one.
  */
-export async function openPullBranches(gh: GitHub): Promise<Set<string>> {
+export async function openPullBranches(gh: GitHub): Promise<Map<string, string>> {
   const self = `${gh.owner}/${gh.repo}`.toLowerCase();
-  const branches = new Set<string>();
+  const branches = new Map<string, string>();
   for (let page = 1; page <= 50; page++) {
     const q = new URLSearchParams({ state: "open", per_page: "100", page: String(page) });
     const data = await call(gh, "GET", `${gh.api}/repos/${gh.owner}/${gh.repo}/pulls?${q}`);
     if (!Array.isArray(data)) throw new Failed("error", "GitHub's pull request list was not a list");
     for (const x of data) {
-      const head = (x as { head?: { ref?: unknown; repo?: { full_name?: unknown } | null } } | null)?.head;
-      const from = head?.repo?.full_name;
-      if (typeof head?.ref === "string" && typeof from === "string" && from.toLowerCase() === self) branches.add(head.ref);
+      type End = { ref?: unknown; repo?: { full_name?: unknown } | null } | null;
+      const p = x as { html_url?: unknown; head?: End; base?: End } | null;
+      const from = p?.head?.repo?.full_name;
+      const on = p?.base?.repo?.full_name;
+      if (typeof p?.head?.ref === "string" && typeof from === "string" && from.toLowerCase() === (typeof on === "string" ? on.toLowerCase() : self)) {
+        branches.set(p.head.ref, typeof p.html_url === "string" ? p.html_url : "(GitHub gave no address for it)");
+      }
     }
     if (data.length < 100) return branches;
   }
