@@ -730,14 +730,9 @@ const short = (sha: string): string => sha.slice(0, 7);
 /** Control, format and line-breaking characters. */
 const ODD = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
-/** `text` with every odd character escaped. */
-export function escaped(text: string): string {
-  return text.replace(ODD, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
-}
-
-/** A name somebody else chose, in quotes and `escaped`. */
+/** A name somebody else chose, in quotes, with every odd character escaped. */
 export function quoted(name: string): string {
-  return escaped(JSON.stringify(name));
+  return JSON.stringify(name).replace(ODD, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
 }
 
 /** A name for a terminal, from a file or a claim whose author chose it: `quoted` when it has an odd character. */

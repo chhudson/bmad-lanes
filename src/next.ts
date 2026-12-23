@@ -12,14 +12,14 @@
  */
 
 import { hasInitiative, next as planAt, treeAt } from "./bmad.ts";
-import { history, mainSha, readAll, view, type StoredClaim } from "./claims.ts";
+import { claimRef, history, mainSha, readAll, view, type StoredClaim } from "./claims.ts";
 import { checkedClone, mainCheckoutAround, type Clone } from "./clone.ts";
-import { close, CloseStopped, escaped, laneWorktrees, quoted, RUN_NOTHING_OF_THE_LANES, shown, subjectsAt, type LaneClosing, type Subject } from "./close.ts";
+import { close, CloseStopped, laneWorktrees, quoted, RUN_NOTHING_OF_THE_LANES, shown, subjectsAt, type LaneClosing, type Subject } from "./close.ts";
 import { EXIT, type ClaimState, type Ticket } from "./contract.ts";
 import { Failed } from "./errors.ts";
 import type { CheckState, OpenPull } from "./github.ts";
 import { hostAdapter } from "./host.ts";
-import { laneIdFor, openLane, type Lane } from "./lane.ts";
+import { laneIdFor, openLane, TICKET, type Lane } from "./lane.ts";
 import { VERSION } from "./package-info.ts";
 import { describeSessions, sessions, within, type RunningSession } from "./sessions.ts";
 import { shellLine } from "./terminals.ts";
@@ -69,7 +69,7 @@ export interface Apart extends About {
 }
 
 export interface Unread {
-  what: "sessions" | "pull-requests" | "checks" | "conflicts" | "lane" | "ready";
+  what: "sessions" | "claims" | "pull-requests" | "checks" | "conflicts" | "lane" | "ready";
   /** What it concerns, when that is one ticket or one lane. */
   ticket: string | null;
   lane: string | null;
@@ -95,7 +95,10 @@ interface Project {
   /** origin/main's commit. */
   main: string;
   subjects: Subject[];
+  /** Those `sound` lets through, here and in `subjects`. */
   claims: StoredClaim[];
+  /** The refs of the others. */
+  unsound: string[];
   state: (c: StoredClaim) => ClaimState | undefined;
   /** Undefined when the host cannot say, for the reason in `noPulls`. */
   pulls: OpenPull[] | undefined;
@@ -129,6 +132,10 @@ export async function next(cwd: string): Promise<NextResult> {
     }
   }
 
+  for (const ref of p.unsound) {
+    r.unread.push({ what: "claims", ticket: null, lane: null, url: null, detail: `the claim at ${shown(ref)}: its record does not fit that name, so lanes may not have written it. next says nothing more of it` });
+  }
+
   const { merges, stopped } = await landings(p, lanes, r);
   for (const { s, sessions: open } of lanes) {
     r.items.push(...waiting(s, open ?? []));
@@ -136,8 +143,6 @@ export async function next(cwd: string): Promise<NextResult> {
   }
   r.items.push(...merges, ...stopped);
   for (const l of closings) finished(p, l, lanes.find(({ s }) => s.tree.path === l.path), r);
-  // These lines hold commands with names from claims in them, quoted for a shell and not for a terminal.
-  for (const i of r.items) i.do = i.do.map(escaped);
 
   if (r.items.length === 0) {
     try {
@@ -187,14 +192,26 @@ async function readProject(here: Lane, clone: Clone): Promise<Project> {
       noPulls = e.message;
     }
     const subjects = await subjectsAt(await laneWorktrees(here, clone), here, clone);
+    for (const s of subjects) s.claims = s.claims.filter(sound);
     const main = await mainSha(here);
-    const claims = (await readAll(here)).filter((c) => c.state !== "released");
+    const all = (await readAll(here)).filter((c) => c.state !== "released");
+    const claims = all.filter(sound);
+    const unsound = all.filter((c) => !sound(c)).map((c) => c.ref);
     const landed = await landedOnMain(here, main, claims.map((c) => c.initiative));
     const open = pulls && new Map(pulls.map((x) => [x.branch, x.url]));
     const now = Date.now();
     const state = (c: StoredClaim): ClaimState | undefined => view(c, landed.has(`${c.initiative}/${c.ticket}`), now, open)?.state;
-    if (again || !claims.some((c) => c.state === "landing" && state(c) === "expired")) return { here, main, subjects, claims, state, pulls, noPulls };
+    if (again || !claims.some((c) => c.state === "landing" && state(c) === "expired")) return { here, main, subjects, claims, unsound, state, pulls, noPulls };
   }
+}
+
+/**
+ * Whether a claim's record fits its ref, and its names are ones lanes writes. Anyone who can push can write a
+ * claim, and `next` puts these names in commands for a person to type: a ticket `--loop` would be a flag.
+ */
+function sound(c: StoredClaim): boolean {
+  const names = [c.initiative, c.branch, c.lane];
+  return TICKET.test(c.ticket) && claimRef(c.initiative, c.ticket) === c.ref && names.every((n) => !n.startsWith("-") && shown(n) === n);
 }
 
 interface LaneNow {
@@ -338,7 +355,7 @@ function troubled(p: Project, c: StoredClaim, lane: LaneNow | undefined, base: O
   } else if (open && open.length > 0) {
     way = [toSession(s, open), `have it ${steps("run .lanes/lanes land again")}`];
   } else {
-    way = [`open Claude Code in the lane: cd ${shellLine([s.tree.path])} && claude (start opens none on a ticket whose pull request is open)`, `have it ${steps("run .lanes/lanes land again")}`];
+    way = [`open Claude Code in the lane: cd ${shellLine([s.tree.path])} && claude. It runs under your own settings, without the lane's sandbox, since start opens none on a ticket whose pull request is open`, `have it ${steps("run .lanes/lanes land again")}`];
   }
   return [{ kind: "lane-stopped", ...base, what: `${what}. No session is at work on it`, do: way, ...t }];
 }
@@ -369,7 +386,8 @@ async function stoppedIn(p: Project, s: Subject, open: RunningSession[] | null, 
       continue;
     }
     const start = `${NPX} ${shellLine(["start", s.name, c.ticket, "--initiative", c.initiative, ...(c.human ? ["--human"] : [])])}`;
-    const release = `or give the ticket up: ${cd} && .lanes/lanes release`;
+    // As `start` runs lanes: npx starts in the main checkout, and nothing the lane's agent can write is run.
+    const release = `or give the ticket up, in the main checkout: ${shellLine(["npx", "--yes", `--package=bmad-lanes@${VERSION}`, "--", "sh", "-c", 'cd "$1" && exec lanes release', "sh", s.tree.path])}`;
     let way: string[];
     if (c.ref !== last?.ref) way = [`once the lane has no other ticket and no session, take this one up again, in the main checkout: ${start}`];
     else if (open.length > 0) way = [`${toSession(s, open)}: it may have asked you something in plain text, which Claude Code lists as idle`, ...(c.state === "landing" ? [release] : [])];

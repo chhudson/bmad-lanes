@@ -377,7 +377,11 @@ test("next: a lane that stopped, with the way back into it", TIMEOUT, async (t) 
   const closed = await next(x);
   assert.deepEqual(brief(closed.items), [`lane-stopped ${T.badge} works`]);
   assert.match(first(closed).what, /pull request .*closed/);
-  assert.match(doing(first(closed)), /release/, "or to give it up");
+  // Or to give it up, by a command that runs nothing of the lane's: npx starts in the main checkout.
+  const release = /npx --yes .*$/m.exec(doing(first(closed)))?.[0] ?? "";
+  assert.doesNotMatch(doing(first(closed)), /\.lanes\/lanes release/);
+  await check("sh", ["-c", release], { cwd: x.w.owner.dir, env: x.s.env(x.w.env) });
+  assert.deepEqual((await next(x)).items, [], "it does give the ticket up");
 });
 
 test("next: the way back into a stopped lane that has uncommitted changes, and what it says of one whose folder is gone", TIMEOUT, async (t) => {
@@ -477,6 +481,7 @@ test("next: a failed check or a conflict is the lane's own work while a session 
   const alone = await next(x);
   assert.deepEqual(brief(alone.items), [`lane-stopped ${T.totals} a`]);
   assert.ok(doing(first(alone)).includes(a.dir), "where to open a session");
+  assert.match(doing(first(alone)), /your own settings, without the lane's sandbox/);
   assert.doesNotMatch(doing(first(alone)), /bmad-lanes@\S+ start/, "start refuses a ticket that is landing");
 
   // The session start --loop opened has gone on to the next ticket.
@@ -658,7 +663,7 @@ test("next: names of sessions, checks and files are data: a session's is not pri
   assert.match(await read(x), new RegExp(`"${file}"`));
 });
 
-test("next: a claim somebody forged puts no control character in what it says to type", TIMEOUT, async (t) => {
+test("next: a claim somebody forged gives no command to type, and is named as one it cannot rely on", TIMEOUT, async (t) => {
   const x = await setup(t);
   x.w.env["LANES_HOST"] = "none";
   const a = await newLane(x, "a");
@@ -666,12 +671,26 @@ test("next: a claim somebody forged puts no control character in what it says to
   const [ref = "", sha = ""] = [...(await x.w.remoteClaims())][0] ?? [];
   const message = await x.w.owner.git("--git-dir", x.w.origin, "log", "-1", "--format=%B", sha);
   const body = JSON.parse(message.slice(message.indexOf("{"))) as Record<string, unknown>;
-  const forged = `forged\n\n${JSON.stringify({ ...body, ticket: "2.1\u001b[2K\u202ex", initiative: "initiative-shop\u001b[1A" })}\n`;
-  const commit = (await x.w.owner.git("--git-dir", x.w.origin, "commit-tree", "-m", forged, `${sha}^{tree}`)).trim();
-  await x.w.owner.git("--git-dir", x.w.origin, "update-ref", ref, commit);
-  const r = await next(x);
-  assert.equal(r.items.length, 1, r.stdout);
-  for (const line of [first(r).what, ...first(r).do, ...(await read(x)).split("\n")]) assert.doesNotMatch(line, /[\p{Cc}\p{Cf}]/u);
+  const forge = async (at: string, change: Record<string, unknown>): Promise<void> => {
+    const commit = (await x.w.owner.git("--git-dir", x.w.origin, "commit-tree", "-m", `forged\n\n${JSON.stringify({ ...body, ...change })}\n`, `${sha}^{tree}`)).trim();
+    await x.w.owner.git("--git-dir", x.w.origin, "update-ref", "-d", ref);
+    await x.w.owner.git("--git-dir", x.w.origin, "update-ref", at, commit);
+  };
+  const cases: Array<[string, string, Record<string, unknown>]> = [
+    ["a flag for a ticket", `refs/claims/${INITIATIVE}/--loop`, { ticket: "--loop" }],
+    ["a flag for an initiative", "refs/claims/--loop/2.1", { initiative: "--loop" }],
+    ["another ticket than its ref's", `refs/claims/${INITIATIVE}/2.1`, { ticket: "1.1" }],
+    ["control characters", `refs/claims/${INITIATIVE}/2.1`, { ticket: "2.1\u001b[2K\u202ex", initiative: "initiative-shop\u001b[1A" }],
+  ];
+  for (const [what, at, change] of cases) {
+    await forge(at, change);
+    const r = await next(x);
+    assert.deepEqual([r.items, r.apart], [[], []], `${what}: ${r.stdout}`);
+    assert.deepEqual(r.unread.map((u) => u.what), ["claims"], what);
+    assert.ok((r.unread[0]?.detail ?? "").includes(at), what);
+    for (const line of (await read(x)).split("\n")) assert.doesNotMatch(line, /[\p{Cc}\p{Cf}]/u, what);
+    await x.w.owner.git("--git-dir", x.w.origin, "update-ref", "-d", at);
+  }
 });
 
 test("next: origin out of reach, no git checkout, a planted pointer, and arguments it does not take", TIMEOUT, async (t) => {
