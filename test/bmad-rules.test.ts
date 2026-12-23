@@ -124,7 +124,7 @@ async function rendered(o: Checkout, interactive: boolean): Promise<Record<strin
   const build = /Read `([^`]+\/references\/build\.md)`/.exec(workflow)?.[1];
   assert.ok(build, workflow);
   const files: Record<string, string> = { workflow };
-  for (const name of ["build.md", "finalize.md"]) files[name] = await readFile(join(dirname(build), name), "utf8");
+  for (const name of ["build.md", "verify-review.md", "finalize.md"]) files[name] = await readFile(join(dirname(build), name), "utf8");
   return files;
 }
 
@@ -164,6 +164,51 @@ test("rules: BMAD's developer agent claims, renews and lands, in both of her mod
     assert.match(files["finalize.md"] ?? "", /run `\.lanes\/lanes land` now, without asking/, `${mode}: told to land once she has committed`);
     assert.ok((files["finalize.md"] ?? "").indexOf("**Commit:**") < (files["finalize.md"] ?? "").indexOf(".lanes/lanes land"), mode);
   }
+});
+
+// ADR 0013: a high-risk ticket is reviewed inside its build, so nobody starts a second session for it.
+test("rules: the developer agent reviews a high-risk ticket at high before it lands, in both of her modes", TIMEOUT, async (t) => {
+  const { o } = await installed(t);
+  // A project without a setting of its own gets BMAD's default, not one from the rules.
+  const shipped = /^review = "(\w+)"$/m.exec(await o.read(".claude/skills/bmad-agent-dev/customize.toml"))?.[1];
+  assert.ok(shipped, "BMAD ships a default review level");
+  assert.equal(surface(await resolve(o, "bmad-agent-dev"), "workflow")["review"], shipped, "the rules set no level for every ticket");
+  // And one with a setting keeps it.
+  await o.write("_bmad/custom/bmad-agent-dev.toml", '[workflow]\nreview = "low"\n');
+  for (const interactive of [true, false]) {
+    const files = await rendered(o, interactive);
+    const mode = interactive ? "with a person" : "autonomous";
+    const workflow = files["workflow"] ?? "";
+    const step = workflow.split("\n").find((line) => /^- bmad-lanes: .*`risk`.*review/.test(line)) ?? "";
+    assert.ok(step, `${mode}: no step says how a high-risk ticket is reviewed`);
+    assert.ok(workflow.indexOf(step) < workflow.indexOf("## Dispatch"), `${mode}: she reads it before the list of actions`);
+    assert.match(step, /`tickets\.py find <ref>` prints `risk` `high`/, `${mode}: BMAD's own reading of the ticket decides`);
+    assert.match(step, /review it at level `high`/, mode);
+    // BMAD's review step falls back to the project's level "if unspecified", so the rule must count as asked for.
+    assert.match(step, /counts as the level the user asked for/, mode);
+    assert.match(step, /level the person's request names comes first/, `${mode}: a person can still choose`);
+    assert.match(step, /any other `risk`, or none, at the level this project sets/, mode);
+    assert.match(step, /given one part of a ticket/, `${mode}: ORCHESTRATE's workers review nothing, their parent does`);
+
+    const review = files["verify-review.md"] ?? "";
+    assert.match(review, /Use the review level the user asked for, or `low` if unspecified/, `${mode}: the project's own level stands`);
+    assert.match(review, /^- `high`: /m, `${mode}: BMAD has the level the rule names`);
+    // An incomplete review: BMAD asks a person for a retry or another level, and ends an unattended
+    // build blocked. The rule serves both modes, so it has to say the same for each.
+    assert.match(review, interactive ? /pause for a retry or an explicit change of level/ : /If required review is incomplete.*stop before merge, success, commit/, mode);
+    assert.match(step, /With a person in this chat, ask them, as the review step says: a level they then choose counts as the one their request names/, mode);
+    assert.match(step, /In autonomous mode, end the ticket `blocked`/, mode);
+
+    const finalize = files["finalize.md"] ?? "";
+    const guard = finalize.search(/`risk` is `high` \(`tickets\.py find <ref>` prints it\) lands only once its review is complete/);
+    assert.ok(guard >= 0, `${mode}: the landing step names no condition on the review`);
+    assert.ok(guard < finalize.indexOf("run `.lanes/lanes land` now"), `${mode}: she reads it before she is told to land`);
+    assert.match(finalize, /or the level the person named, in their request or since/, `${mode}: a level chosen at that pause lands too`);
+    assert.match(finalize, /While that review is incomplete, do not land the ticket: with a person, .* in autonomous mode, mark it `blocked`/, mode);
+  }
+  // A loop's workers get their request from her, so the person's level has to travel with it.
+  const menu = surface(await resolve(o, "bmad-agent-dev"), "agent")["menu"] as Array<{ code: string; prompt?: string }>;
+  assert.match(menu.find((m) => m.code === "LANES")?.prompt ?? "", /with the review level the person's request names, if it names one/);
 });
 
 test("rules: LANES on the developer agent's menu is the loop that start --loop opens", TIMEOUT, async (t) => {
