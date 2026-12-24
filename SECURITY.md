@@ -204,10 +204,11 @@ after a tool call, in the background, each asks `lanes heartbeat` to renew the c
 the session is in, which pushes to the shared remote when the renewal is due. They act only in a checkout that has `.lanes/installed.json`, and they
 never run a file from the checkout: a plugin hook runs in every session, in any repository, so a
 repository's own `.lanes/lanes` would decide what runs. Nor does git obey a repository that a lane's agent made
-in its lane: they go by the clone the session started in, and find its checkouts by reading files, as `start`
-does, before any git runs. Where git's pointer files disagree they say and do nothing. That covers the lanes
-`bmad-lanes lane` and `start` make. In a worktree made by hand elsewhere, an agent that can write its `.git` file
-can still point git at another config. They read the pinned bmad-lanes version
+in its lane: they look after the checkout the session started in, wherever it has changed to since, and check
+git's pointer files by reading them, as `start` does, before any git runs. Where those disagree they say and
+do nothing. This holds for a session started in a lane that `bmad-lanes lane` or `start` made. In any other
+checkout, such as a worktree made by hand elsewhere, an agent that can write a `.git` there can still point
+git at another config. They read the pinned bmad-lanes version
 from `.lanes/installed.json`, as data, and run that release through `npx` from a folder of your
 own, `~/.cache/bmad-lanes/npx` (mode 0700, with a `package.json` so npm looks for no project
 above it). Neither the checkout nor a shared `/tmp` can then plant an `.npmrc` that picks npm's

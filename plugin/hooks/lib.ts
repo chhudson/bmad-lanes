@@ -22,10 +22,10 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 export interface HookInput {
   cwd?: string;
@@ -91,86 +91,82 @@ export interface Worktree {
 /** Where `bmad-lanes lane` makes lanes, in the main checkout. */
 const LANES = "/.lanes/worktrees/";
 
-/** The path with its symlinks resolved, or null when there is nothing there. */
+/** The path as the system finds it, every symlink followed where it stands; null when nothing is there. */
 function real(path: string): string | null {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return null;
   }
 }
 
-/** What one of git's pointer files leads to, read as git reads it (`pointer` in `src/clone.ts`); null for no pointer. */
+/** Where one of git's pointer files leads, read as git reads it (`pointer` in `src/clone.ts`); null for no pointer. */
 function pointsTo(file: string, prefix = ""): string | null {
+  let body;
   try {
-    const body = readFileSync(file, "utf8").replace(/[\r\n]+$/, "");
-    const path = body.slice(prefix.length);
-    if (!body.startsWith(prefix) || path === "" || path !== path.trim() || /[\r\n]/.test(path)) return null;
-    return real(resolve(dirname(file), path));
+    body = readFileSync(file, "utf8").replace(/[\r\n]+$/, "");
   } catch {
     return null;
   }
+  const path = body.slice(prefix.length);
+  if (!body.startsWith(prefix) || path === "" || path !== path.trim() || /[\r\n]/.test(path)) return null;
+  return real(isAbsolute(path) ? path : `${dirname(file)}/${path}`);
 }
 
 /**
- * Every checkout of the clone `dir` is in, by its top folder, with its git folder: the main one, and the
- * worktrees that one records whose pointer files agree. Found by reading files, before any git runs, since
- * git would obey the config of whatever repository is nearest, and a lane's agent can make one in its lane.
- * So for a folder in a lane this goes by the main checkout, which the lane's path gives and its agent cannot
- * write; the outermost `.lanes/worktrees/` counts, since a lane can hold folders of that name too.
- * Undefined when `dir` is in no checkout, and null when git's files around it are not as git writes them.
+ * The record that `main`, a main checkout's git folder, keeps of the worktree at `top`, or null unless git's
+ * pointer files lead from each to the other. A symlink in place of the record, or of the worktree's `.git`
+ * file, is no record: git would go on from wherever it leads. Nor is there one where `main` has a commondir,
+ * which git never writes there and would follow to another config.
  */
-function checkoutsAround(dir: string): Map<string, string> | null | undefined {
+function recordOf(top: string, main: string): string | null {
+  const file = join(top, ".git");
+  const record = pointsTo(file, "gitdir: ");
+  if (record === null || dirname(record) !== join(main, "worktrees") || existsSync(join(main, "commondir"))) return null;
+  return pointsTo(join(record, "gitdir")) === file && pointsTo(join(record, "commondir")) === main ? record : null;
+}
+
+/**
+ * The checkout `dir` is in, found by reading files, before any git runs: git obeys the config of the nearest
+ * repository, and a lane's agent can make one in its lane. A folder in a lane belongs to that lane, whose
+ * `.git` file and record the lane policy keeps its agent from writing; the outermost `.lanes/worktrees/`
+ * counts, since a lane can hold folders of that name too. Anywhere else no policy of bmad-lanes' applies, and
+ * the nearest `.git` is taken as it is, once its pointers agree. Undefined for no checkout, or none to rely on.
+ */
+function checkoutAround(dir: string): Worktree | undefined {
   const from = real(dir);
-  if (from === null) return dir.includes(LANES) ? null : undefined;
-  const lane = `${from}/`.indexOf(LANES);
-  let top = lane < 0 ? from : from.slice(0, lane) || "/";
-  while (lane < 0 && !existsSync(join(top, ".git"))) {
+  if (from === null) return undefined;
+  const at = `${from}/`.indexOf(LANES);
+  if (at >= 0) {
+    const name = from.slice(at + LANES.length).split("/")[0];
+    const main = real(`${from.slice(0, at)}/.git`);
+    if (!name || main === null) return undefined;
+    const top = from.slice(0, at) + LANES + name;
+    const gitDir = recordOf(top, main);
+    return gitDir === null ? undefined : { top, gitDir, linked: true };
+  }
+  let top = from;
+  while (!existsSync(join(top, ".git"))) {
     if (top === dirname(top)) return undefined;
     top = dirname(top);
   }
   const dotGit = join(top, ".git");
-  const own = statSync(dotGit, { throwIfNoEntry: false })?.isDirectory() ? real(dotGit) : lane < 0 ? pointsTo(dotGit, "gitdir: ") : null;
-  if (own === null) return null;
-  // A worktree's git folder has a commondir, which leads to the main one. The main one never has: git would follow it.
-  const linked = own !== real(dotGit) && existsSync(join(own, "commondir"));
-  const main = linked ? pointsTo(join(own, "commondir")) : own;
-  if (main === null || existsSync(join(main, "commondir"))) return null;
-
-  const found = new Map<string, string>();
-  if (!linked) found.set(top, main);
-  else if (basename(main) === ".git") found.set(dirname(main), main);
-  const records = join(main, "worktrees");
-  for (const name of existsSync(records) ? readdirSync(records) : []) {
-    const record = join(records, name);
-    const file = pointsTo(join(record, "gitdir"));
-    if (file && pointsTo(file, "gitdir: ") === real(record) && pointsTo(join(record, "commondir")) === main) found.set(dirname(file), record);
-  }
-  return found;
+  const own = statSync(dotGit).isDirectory() ? real(dotGit) : pointsTo(dotGit, "gitdir: ");
+  if (own === null) return undefined;
+  if (!existsSync(join(own, "commondir"))) return { top, gitDir: own, linked: false };
+  const main = pointsTo(join(own, "commondir"));
+  const gitDir = main === null ? null : recordOf(top, main);
+  return gitDir === null ? undefined : { top, gitDir, linked: true };
 }
 
 /**
- * The checkout the session is in, when it is a bmad-lanes project: one whose top has `.lanes/installed.json`.
- * It is one of the clone the session started in, which Claude Code names in CLAUDE_PROJECT_DIR; `cwd` follows
- * every `cd` of the agent's, and where that leaves the clone, the checkout the session started in counts.
- * Only a session that started in no checkout at all goes by `cwd` alone.
+ * The checkout a session's hooks look after, when it is a bmad-lanes project: one whose top has
+ * `.lanes/installed.json`. It is the one the session started in, which Claude Code names in CLAUDE_PROJECT_DIR.
+ * `cwd` follows every `cd` of the agent's, so it counts only where Claude Code does not name that folder.
  */
 export function lanesWorktree(cwd: string): Worktree | undefined {
-  const started = process.env["CLAUDE_PROJECT_DIR"] || cwd;
-  const around = checkoutsAround(started);
-  const checkouts = around === undefined ? checkoutsAround(cwd) : around;
-  if (!checkouts) return undefined;
-  for (const dir of [cwd, started]) {
-    const path = `${real(dir) ?? dir}/`;
-    const top = [...checkouts.keys()].filter((t) => path.startsWith(`${t}/`)).sort((a, b) => b.length - a.length)[0];
-    if (top === undefined) continue;
-    // In a lane, but not in one the main checkout records: nothing here can be relied on.
-    if (path.slice(top.length).startsWith(LANES)) return undefined;
-    if (!existsSync(join(top, ".lanes", "installed.json")) && !process.env["LANES_CMD"]) return undefined;
-    const gitDir = checkouts.get(top) as string;
-    return { top, gitDir, linked: existsSync(join(gitDir, "commondir")) };
-  }
-  return undefined;
+  const wt = checkoutAround(process.env["CLAUDE_PROJECT_DIR"] || cwd);
+  return wt && (existsSync(join(wt.top, ".lanes", "installed.json")) || process.env["LANES_CMD"]) ? wt : undefined;
 }
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;

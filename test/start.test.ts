@@ -954,6 +954,20 @@ test("start: refuses a lane whose git pointers disagree with the main checkout's
     // git takes the whole file, less trailing CR and LF: padding or a second line is not its pointer.
     ["a .git file with trailing spaces", () => writeFile(dotGit, `${original.trimEnd()}  \n`), () => writeFile(dotGit, original), disagree],
     ["a .git file with a second line", () => writeFile(dotGit, `${original.trimEnd()}\ngitdir: ${elsewhere}\n`), () => writeFile(dotGit, original), disagree],
+    // git follows the record's commondir from where the record really is, which the lane's agent then chooses.
+    [
+      "a record that is a symlink to a folder of the lane's",
+      async () => {
+        await mkdir(join(wt, "x", "y"), { recursive: true });
+        await rename(join(x.gitDir, "worktrees", "a"), join(wt, "x", "y", "a"));
+        await symlink(join(wt, "x", "y", "a"), join(x.gitDir, "worktrees", "a"));
+      },
+      async () => {
+        await removeFile(join(x.gitDir, "worktrees", "a"));
+        await rename(join(wt, "x", "y", "a"), join(x.gitDir, "worktrees", "a"));
+      },
+      disagree,
+    ],
     [
       "a commondir in the main .git",
       () => writeFile(join(x.gitDir, "commondir"), `${join(x.w.root, "fake-common")}\n`),

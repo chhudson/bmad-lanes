@@ -7,7 +7,8 @@ it, and lands it through a pull request. The plugin adds:
   ticket the lane holds, or that it holds none, or that another lane took it over. When the lane's
   landed pull request conflicts with main, it also says in how many files and how to clear that;
 - a background hook that keeps the claim renewed while Claude works, asking at most once every
-  10 minutes, and speaks up only when the claim is lost;
+  10 minutes, and speaks up only when the claim is lost. Both hooks look after the checkout the session
+  started in, so start the session in the lane;
 - skills: `/lanes:next`, `/lanes:ready`, `/lanes:status`, `/lanes:claim`, `/lanes:land`, `/lanes:release`,
   `/lanes:new-lane`, `/lanes:setup`, `/lanes:start`, which starts a lane in a new terminal and
   runs only when you type it, and `/lanes:accounts`, which sets up several Claude and GitHub

@@ -5,9 +5,9 @@
  * (security reviews of fea5a7c and d5efcb0).
  */
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { Failed } from "./errors.ts";
 import { WORKTREES } from "./install.ts";
 import { real } from "./lane.ts";
@@ -90,6 +90,15 @@ async function readPointer(file: string, prefix = ""): Promise<string | null> {
   }
 }
 
+/** `path` from `folder` as the system finds it, every symlink followed where it stands; null when nothing is there. */
+function found(folder: string, path: string): string | null {
+  try {
+    return realpathSync.native(isAbsolute(path) ? path : `${folder}/${path}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Every folder under `<gitDir>/worktrees`, whatever state its record is in. */
 export async function recordFolders(gitDir: string): Promise<string[]> {
   const records = join(gitDir, "worktrees");
@@ -103,7 +112,7 @@ export async function recordFolders(gitDir: string): Promise<string[]> {
 /**
  * Every worktree's git folder the main checkout records, each checked as files, never through git
  * in a worktree, whose `.git` file a lane could have rewritten before 1.1.0: the worktree's `.git`
- * file names the record, and the record's `commondir` leads back to `gitDir`. A record whose
+ * file names the record, which is no symlink, and the record's `commondir` leads back to `gitDir`. A record whose
  * worktree is gone is skipped, as `git worktree prune` would remove it. Returns each worktree's
  * `.git` path, resolved, with its record.
  */
@@ -117,7 +126,10 @@ export async function checkedRecords(gitDir: string, asker: Asker): Promise<Map<
     const points = await readPointer(dotGit, "gitdir: ");
     const common = await readPointer(join(d, "commondir"));
     const worktree = dotGit.replace(/\/\.git$/, "");
-    if (points === null || common === null || real(resolve(worktree, points)) !== real(d) || real(resolve(d, common)) !== real(gitDir)) {
+    const main = found(gitDir, ".");
+    // The record itself, not a symlink in its place: git would go on from wherever that leads.
+    const record = main === null ? null : join(main, "worktrees", basename(d));
+    if (points === null || common === null || record === null || found(d, ".") !== record || found(worktree, points) !== record || found(d, common) !== main) {
       throw new Failed(
         "error",
         `the git pointers of ${worktree} disagree with the main checkout's record of it, ${d}: git outside the sandbox would follow them to another git folder, and so to another config. Look at that lane, or remove it with git worktree remove --force, then run ${asker} again`,
