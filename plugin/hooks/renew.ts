@@ -24,7 +24,7 @@ async function ageMs(path: string): Promise<number> {
 }
 
 const input = await readInput();
-const wt = await lanesWorktree(input.cwd ?? process.cwd());
+const wt = lanesWorktree(input.cwd ?? process.cwd());
 if (wt && (await ageMs(renewedMark(wt))) >= EVERY_MS) {
   const lock = `${renewedMark(wt)}.lock`;
   if ((await ageMs(lock)) >= STALE_LOCK_MS) await rm(lock, { force: true });

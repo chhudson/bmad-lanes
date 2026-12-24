@@ -10,7 +10,7 @@
 import { checked, confirmed, conflictCount, lanes, lanesWorktree, markAsked, readInput } from "./lib.ts";
 
 const input = await readInput();
-const wt = await lanesWorktree(input.cwd ?? process.cwd());
+const wt = lanesWorktree(input.cwd ?? process.cwd());
 if (wt) {
   const reply = await lanes(wt.top, ["heartbeat"], 25_000);
   const claim = checked(reply);

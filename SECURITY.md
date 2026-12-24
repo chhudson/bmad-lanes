@@ -53,8 +53,8 @@ follow: it refuses a main checkout whose git folder holds a `commondir`, and any
 file or `commondir` disagrees with the main checkout's record of it, since git would follow either
 to a config of the lane's choosing. It runs only outside the lanes' worktrees, where a lane's agent
 could have made a repository whose config git would obey, and finds the main checkout from the
-`.git` folder above where it runs, so no git runs in a folder it has not checked. The plugin's hooks and `lanes` do not check
-these pointers yet. Then, in the main checkout, it runs git (a fetch, and `worktree add` for a new
+`.git` folder above where it runs, so no git runs in a folder it has not checked. The plugin's hooks
+make these checks too (below), and `lanes` by itself does not. Then, in the main checkout, it runs git (a fetch, and `worktree add` for a new
 lane); `claude auth status` and `gh auth status --active` under your `CLAUDE_CONFIG_DIR` and
 `GH_CONFIG_DIR`, to show the accounts; `claude agents --json`, to see whether a session already runs
 in the lane; `npm config get cache` and `uv cache dir`; and `lanes` at the version origin/main pins.
@@ -203,7 +203,11 @@ The `lanes` plugin (`plugin/`) has two hooks. At session start, and at most once
 after a tool call, in the background, each asks `lanes heartbeat` to renew the claim of the lane
 the session is in, which pushes to the shared remote when the renewal is due. They act only in a checkout that has `.lanes/installed.json`, and they
 never run a file from the checkout: a plugin hook runs in every session, in any repository, so a
-repository's own `.lanes/lanes` would decide what runs. They read the pinned bmad-lanes version
+repository's own `.lanes/lanes` would decide what runs. Nor does git obey a repository that a lane's agent made
+in its lane: they go by the clone the session started in, and find its checkouts by reading files, as `start`
+does, before any git runs. Where git's pointer files disagree they say and do nothing. That covers the lanes
+`bmad-lanes lane` and `start` make. In a worktree made by hand elsewhere, an agent that can write its `.git` file
+can still point git at another config. They read the pinned bmad-lanes version
 from `.lanes/installed.json`, as data, and run that release through `npx` from a folder of your
 own, `~/.cache/bmad-lanes/npx` (mode 0700, with a `package.json` so npm looks for no project
 above it). Neither the checkout nor a shared `/tmp` can then plant an `.npmrc` that picks npm's
