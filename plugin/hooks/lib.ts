@@ -3,12 +3,13 @@
  * project's own `lanes` command. A hook must never get in a session's way, so every failure here
  * ends in "nothing to say", never in an error.
  *
- * A hook never runs a file from the checkout. A plugin hook runs in every session, in any
+ * A hook never runs the checkout's own `.lanes/lanes`. A plugin hook runs in every session, in any
  * repository, so a repository carrying its own `.lanes/lanes` would choose what runs. The hook reads
  * the pinned version from `.lanes/installed.json`, as data, and runs that release of bmad-lanes
  * through npx from a folder of the user's own (`~/.cache/bmad-lanes/npx`, mode 0700, holding a
  * package.json so npm looks for no project above it), where no planted `.npmrc` can pick npm's
- * registry; then it changes into the worktree. Not the temp folder: on Linux that is a shared
+ * registry; then it changes into the worktree. Which worktree, it finds without git (`lanesWorktree`),
+ * so that git does not start from a repository made in the lane. Not the temp folder: on Linux that is a shared
  * `/tmp` any account can write to.
  *
  * Whatever a claim says came from the shared remote, which anyone with push access writes, and a
@@ -21,10 +22,11 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, stat, utimes, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { mkdir, open, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 export interface HookInput {
   cwd?: string;
@@ -48,10 +50,33 @@ interface Ran {
   stdout: string;
 }
 
+/**
+ * The environment, with git running no hook from a hooks folder and no file system monitor, and fetching in no
+ * submodule. Claude Code runs these hooks outside the sandbox. Where the clone's config names either of the
+ * first two by a relative path, as husky names hooks, git looks for it in the lane, whose agent can have written
+ * it; and a submodule there can have a config of the agent's. It does not turn off every program git could run.
+ * These pairs come after the caller's own and outrank every config file, though not a `git -c` around this
+ * process (git-config(1); git 2.31 or later). `src/git.ts` has the same.
+ */
+function runningNothingOfTheLane(): NodeJS.ProcessEnv {
+  const own = process.env["GIT_CONFIG_COUNT"] ?? "";
+  const n = /^\d+$/.test(own) ? Number(own) : 0;
+  return {
+    ...process.env,
+    GIT_CONFIG_COUNT: String(n + 3),
+    [`GIT_CONFIG_KEY_${n}`]: "core.hooksPath",
+    [`GIT_CONFIG_VALUE_${n}`]: "/dev/null",
+    [`GIT_CONFIG_KEY_${n + 1}`]: "core.fsmonitor",
+    [`GIT_CONFIG_VALUE_${n + 1}`]: "false",
+    [`GIT_CONFIG_KEY_${n + 2}`]: "fetch.recurseSubmodules",
+    [`GIT_CONFIG_VALUE_${n + 2}`]: "false",
+  };
+}
+
 function run(cmd: string, args: string[], cwd: string, timeoutMs: number): Promise<Ran> {
   return new Promise((resolve) => {
     let stdout = "";
-    const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs });
+    const child = spawn(cmd, args, { cwd, env: runningNothingOfTheLane(), stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs });
     child.stdout?.setEncoding("utf8").on("data", (d: string) => {
       stdout += d;
     });
@@ -68,13 +93,90 @@ export interface Worktree {
   linked: boolean;
 }
 
-/** The worktree at `cwd`, when it is a bmad-lanes project: one whose top has `.lanes/installed.json`. */
-export async function lanesWorktree(cwd: string): Promise<Worktree | undefined> {
-  const r = await run("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], cwd, 5000);
-  const [top, gitDir, common] = r.stdout.trim().split("\n");
-  if (r.code !== 0 || !top || !gitDir || !common) return undefined;
-  if (!existsSync(join(top, ".lanes", "installed.json")) && !process.env["LANES_CMD"]) return undefined;
-  return { top, gitDir, linked: gitDir !== common };
+/** Where `bmad-lanes lane` makes lanes, in the main checkout. */
+const LANES = "/.lanes/worktrees/";
+
+/** The path as the system finds it, every symlink followed where it stands; null when nothing is there. */
+function real(path: string): string | null {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Where one of git's pointer files leads, read as git reads it (`pointer` in `src/clone.ts`); null for no pointer. */
+function pointsTo(file: string, prefix = ""): string | null {
+  let body;
+  try {
+    body = readFileSync(file, "utf8").replace(/[\r\n]+$/, "");
+  } catch {
+    return null;
+  }
+  const path = body.slice(prefix.length);
+  if (!body.startsWith(prefix) || path === "" || path !== path.trim() || /[\r\n]/.test(path)) return null;
+  return real(isAbsolute(path) ? path : `${dirname(file)}/${path}`);
+}
+
+/** The git folder a checkout's `.git` is, or leads to where it is a file; null for neither. */
+function gitFolder(dotGit: string): string | null {
+  return statSync(dotGit, { throwIfNoEntry: false })?.isDirectory() ? real(dotGit) : pointsTo(dotGit, "gitdir: ");
+}
+
+/**
+ * The record that `main`, a main checkout's git folder, keeps of the worktree at `top`, or null unless git's
+ * pointer files lead from each to the other. A symlink in place of the record, or of the worktree's `.git`
+ * file, is no record: git would go on from wherever it leads. Nor is there one where `main` has a commondir,
+ * which git never writes there and would follow to another config.
+ */
+function recordOf(top: string, main: string): string | null {
+  const file = join(top, ".git");
+  const record = pointsTo(file, "gitdir: ");
+  if (record === null || dirname(record) !== join(main, "worktrees") || existsSync(join(main, "commondir"))) return null;
+  return pointsTo(join(record, "gitdir")) === file && pointsTo(join(record, "commondir")) === main ? record : null;
+}
+
+/**
+ * The checkout `dir` is in, found by reading files, before any git runs: git obeys the config of the nearest
+ * repository, and a lane's agent can make one in its lane. A folder in a lane belongs to that lane, whose
+ * `.git` file and record the lane policy keeps its agent from writing; the outermost `.lanes/worktrees/`
+ * counts, since a lane can hold folders of that name too. Anywhere else no policy of bmad-lanes' applies, and
+ * the nearest `.git` is taken as it is, once its pointers agree. Undefined for no checkout, or none to rely on.
+ */
+function checkoutAround(dir: string): Worktree | undefined {
+  const from = real(dir);
+  if (from === null) return undefined;
+  const at = `${from}/`.indexOf(LANES);
+  if (at >= 0) {
+    const name = from.slice(at + LANES.length).split("/")[0];
+    const main = gitFolder(`${from.slice(0, at)}/.git`);
+    if (!name || main === null) return undefined;
+    const top = from.slice(0, at) + LANES + name;
+    const gitDir = recordOf(top, main);
+    return gitDir === null ? undefined : { top, gitDir, linked: true };
+  }
+  let top = from;
+  while (!existsSync(join(top, ".git"))) {
+    if (top === dirname(top)) return undefined;
+    top = dirname(top);
+  }
+  const dotGit = join(top, ".git");
+  const own = gitFolder(dotGit);
+  if (own === null) return undefined;
+  if (!existsSync(join(own, "commondir"))) return { top, gitDir: own, linked: false };
+  const main = pointsTo(join(own, "commondir"));
+  const gitDir = main === null ? null : recordOf(top, main);
+  return gitDir === null ? undefined : { top, gitDir, linked: true };
+}
+
+/**
+ * The checkout a session's hooks look after, when it is a bmad-lanes project: one whose top has
+ * `.lanes/installed.json`. It is the one the session started in, which Claude Code names in CLAUDE_PROJECT_DIR.
+ * `cwd` follows every `cd` of the agent's, so it counts only where Claude Code does not name that folder.
+ */
+export function lanesWorktree(cwd: string): Worktree | undefined {
+  const wt = checkoutAround(process.env["CLAUDE_PROJECT_DIR"] || cwd);
+  return wt && (existsSync(join(wt.top, ".lanes", "installed.json")) || process.env["LANES_CMD"]) ? wt : undefined;
 }
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -227,9 +329,16 @@ export function renewEveryMs(): number {
  */
 export async function markAsked(wt: Worktree, reply: LanesReply): Promise<void> {
   const mark = renewedMark(wt);
-  await writeFile(mark, new Date().toISOString());
-  if (reply.json?.["renewed"] === false) {
-    const earlier = new Date(Date.now() - renewEveryMs() / 2);
-    await utimes(mark, earlier, earlier);
+  const at = new Date(reply.json?.["renewed"] === false ? Date.now() - renewEveryMs() / 2 : Date.now());
+  // A new file, renamed into place: a lane's agent writes in this folder too, and could leave a link to a file
+  // of the person's, which writing to the mark itself would overwrite.
+  const next = `${mark}.${randomUUID()}`;
+  const file = await open(next, "wx");
+  try {
+    await file.writeFile(new Date().toISOString());
+    await file.utimes(at, at);
+  } finally {
+    await file.close();
   }
+  await rename(next, mark);
 }

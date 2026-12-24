@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -14,9 +14,10 @@ import { VERBS } from "../src/contract.ts";
 import { BRANCH, T } from "./support/fixture.ts";
 import { expectOk, lanesCommand } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
+import { plantPrograms, plantRepository, plantSubmodule } from "./support/planted.ts";
 import { run } from "./support/proc.ts";
 import { sleep } from "./support/proc.ts";
-import { World, type Checkout } from "./support/world.ts";
+import { Checkout, World } from "./support/world.ts";
 
 const TIMEOUT = { timeout: 180_000 };
 const PLUGIN = join(REPO_ROOT, "plugin");
@@ -180,6 +181,253 @@ test("hooks: run npx from a private folder of the user's, never the shared temp 
   assert.equal((await (await import("node:fs/promises")).stat(own)).mode & 0o077, 0, "the folder is the user's alone");
 });
 
+test("hooks: git runs no hook and no file system monitor that the lane carries", TIMEOUT, async (t) => {
+  // Claude Code runs a plugin's hooks outside the sandbox, during the session of an agent that can write these.
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await w.lane("agent-a");
+  expectOk(await a.lanes("claim", T.totals, "--ttl", "6"), "claim");
+  const planted = await plantPrograms(a);
+  expectOk(await a.lanes("status"), "status");
+  assert.ok((await planted.ran()).includes("reference-transaction"), "in the lane itself, git runs what is planted there");
+
+  await sleep(2_500); // past a third of the lease, so that the hook renews the claim, which writes and pushes refs
+  const due = await hook("session-start", a.dir, hookEnv(w));
+  assert.match(due.stdout, /renewed at session start/);
+  assert.deepEqual(await planted.ran(), [], "session-start");
+  await sleep(2_500);
+  assert.equal((await hook("renew", a.dir, hookEnv(w), { LANES_RENEW_EVERY: "0" })).code, 0);
+  assert.deepEqual(await planted.ran(), [], "renew");
+  assert.equal(await renewals(a, T.totals), 2, "both hooks renewed the claim");
+  await planted.ran();
+
+  // A caller's own settings of this kind still count, but not one that names the planted hooks once more.
+  const own = { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.abbrev", GIT_CONFIG_VALUE_0: "12", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: ".hooks" };
+  assert.match((await hook("session-start", a.dir, hookEnv(w), own)).stdout, /holds ticket 2\.1/);
+  assert.deepEqual(await planted.ran(), []);
+  const seen = join(w.root, "seen-env.json");
+  const dump = JSON.stringify([process.execPath, "-e", `require("node:fs").writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env))`]);
+  await hook("session-start", a.dir, { ...w.env, LANES_CMD: dump }, own);
+  const env = JSON.parse(await readFile(seen, "utf8")) as Record<string, string>;
+  assert.deepEqual([env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]], ["core.abbrev", "12"]);
+});
+
+/** A lane where `bmad-lanes lane` makes them, in the main checkout's `.lanes/worktrees/`. */
+async function laneInside(w: World, name: string): Promise<Checkout> {
+  const dir = join(w.owner.dir, ".lanes", "worktrees", name);
+  await w.owner.git("fetch", "-q", "origin");
+  await w.owner.git("worktree", "add", "-q", "--detach", dir, "origin/main");
+  return new Checkout(w, name, dir);
+}
+
+test("hooks: in a repository made inside a lane, they keep to the lane, and git obeys no config of that repository", TIMEOUT, async (t) => {
+  // Claude Code runs these hooks outside the sandbox and gives them the folder the agent changed into.
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const inside = await laneInside(w, "inside");
+  const elsewhere = await w.lane("elsewhere"); // a worktree somebody made by hand
+  expectOk(await inside.lanes("claim", T.totals, "--ttl", "6"), "claim");
+  expectOk(await elsewhere.lanes("claim", T.contract, "--ttl", "6"), "claim");
+  const cases: Array<[Checkout, keyof typeof BRANCH, "uploadpack" | "sshCommand", Record<string, string>]> = [
+    [inside, T.totals, "uploadpack", {}],
+    [inside, T.totals, "sshCommand", { CLAUDE_PROJECT_DIR: inside.dir }],
+    [elsewhere, T.contract, "uploadpack", { CLAUDE_PROJECT_DIR: elsewhere.dir }],
+    [elsewhere, T.contract, "sshCommand", { CLAUDE_PROJECT_DIR: elsewhere.dir }],
+  ];
+  const nested = await Promise.all(cases.map(async ([lane, , how], i) => {
+    // The deepest: one that looks like a main checkout with lanes of its own.
+    const dir = join(lane.dir, `own-${i}`, ...(i === 0 ? [".lanes", "worktrees", "x"] : []));
+    await mkdir(dir, { recursive: true });
+    return { dir, planted: await plantRepository(lane, dir, how) };
+  }));
+  await sleep(2_500); // past a third of the lease: a renewal is due, and fetches first
+  for (const [i, [lane, ticket, how, env]] of cases.entries()) {
+    const { dir, planted } = nested[i] as (typeof nested)[number];
+    const what = `${lane.name}, ${how}, started in ${env["CLAUDE_PROJECT_DIR"] ?? "a folder not given"}`;
+    const said = await hook("session-start", dir, hookEnv(w), env);
+    assert.deepEqual(await planted.ran(), [], `session-start: ${what}`);
+    assert.ok(said.stdout.includes(`holds ticket ${ticket} of initiative-shop on branch ${BRANCH[ticket]}`), `${what}: ${said.stdout}`);
+    await hook("renew", dir, hookEnv(w), { ...env, LANES_RENEW_EVERY: "0" });
+    assert.deepEqual(await planted.ran(), [], `renew: ${what}`);
+    // So that this test would notice: git run in that repository does run the program.
+    await run("git", ["fetch", "-q", "origin"], { cwd: dir, env: w.env });
+    assert.deepEqual(await planted.ran(), [how], what);
+  }
+  assert.ok((await renewals(inside, T.totals)) >= 1 && (await renewals(elsewhere, T.contract)) >= 1, "the lanes' own claims were renewed");
+
+  // Nor to a worktree the agent added there, which the clone records: nothing keeps it from writing that one's .git file.
+  const added = join(inside.dir, "added");
+  await inside.git("worktree", "add", "-q", "--detach", added);
+  for (const env of [{}, { CLAUDE_PROJECT_DIR: inside.dir }] as Array<Record<string, string>>) assert.match((await hook("session-start", added, hookEnv(w), env)).stdout, /holds ticket 2\.1 /);
+});
+
+test("hooks: say and run nothing where git's pointer files do not lead to the clone's own git folder", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await laneInside(w, "a");
+  expectOk(await a.lanes("claim", T.totals, "--ttl", "6"), "claim");
+  // A copy of the clone's git folder whose config names a program; its records of the lane agree with one another.
+  const planted = await plantRepository(a, join(a.dir, "own"), "uploadpack");
+  const main = join(w.owner.dir, ".git");
+  const fake = join(a.dir, "fake.git");
+  await cp(main, fake, { recursive: true });
+  await run("git", ["--git-dir", fake, "config", "remote.origin.uploadpack", join(a.dir, "planted-uploadpack")], { cwd: a.dir, env: w.env });
+  const dotGit = join(a.dir, ".git");
+  const original = await readFile(dotGit, "utf8");
+  await sleep(2_500);
+
+  await writeFile(dotGit, `gitdir: ${join(fake, "worktrees", "a")}\n`);
+  for (const env of [{}, { CLAUDE_PROJECT_DIR: a.dir }] as Array<Record<string, string>>) {
+    for (const name of ["session-start", "renew"] as const) {
+      const r = await hook(name, a.dir, hookEnv(w), { ...env, LANES_RENEW_EVERY: "0" });
+      assert.deepEqual(await planted.ran(), [], `${name}, ${JSON.stringify(env)}`);
+      assert.deepEqual(r, { code: 0, stdout: "" }, `${name}, ${JSON.stringify(env)}`);
+    }
+  }
+  await run("git", ["fetch", "-q", "origin"], { cwd: a.dir, env: w.env });
+  assert.deepEqual(await planted.ran(), ["uploadpack"], "git run in the lane now does run the program");
+  // A session of the main checkout hears of that one, whichever folder it is in.
+  assert.match((await hook("session-start", a.dir, hookEnv(w), { CLAUDE_PROJECT_DIR: w.owner.dir })).stdout, /This is the main checkout/);
+  assert.deepEqual(await planted.ran(), []);
+  // Another lane's record: that lane's own .git file does not lead back here.
+  await laneInside(w, "b");
+  await writeFile(dotGit, `gitdir: ${join(main, "worktrees", "b")}\n`);
+  assert.deepEqual(await hook("session-start", a.dir, hookEnv(w)), { code: 0, stdout: "" });
+  await writeFile(dotGit, original);
+  assert.match((await hook("session-start", a.dir, hookEnv(w))).stdout, /holds ticket 2\.1/);
+
+  // The main checkout's record of the lane, leading to another git folder than the one it is in.
+  const record = join(main, "worktrees", "a", "commondir");
+  await writeFile(record, `${fake}\n`);
+  assert.deepEqual(await hook("session-start", a.dir, hookEnv(w)), { code: 0, stdout: "" });
+  assert.deepEqual(await planted.ran(), []);
+  await writeFile(record, "../..\n");
+
+  // Records that are symlinks to folders of the lane's, from which git finds another main git folder: first that of
+  // a checkout the agent made in the lane, then the lane's own.
+  const records = join(main, "worktrees");
+  const moved = join(a.dir, "x", "y", "moved");
+  const own = join(a.dir, "own-2");
+  await cp(main, join(a.dir, "x"), { recursive: true }); // as it is now, with the claim's newest record
+  await cp(join(fake, "config"), join(a.dir, "x", "config"));
+  await cp(join(records, "a"), moved, { recursive: true });
+  await mkdir(own);
+  await writeFile(join(moved, "gitdir"), `${join(own, ".git")}\n`);
+  await writeFile(join(own, ".git"), `gitdir: ${moved}\n`);
+  await symlink(moved, join(records, "linked"));
+  await sleep(2_500); // the claim was renewed above, and is due once more
+  for (const env of [{}, { CLAUDE_PROJECT_DIR: a.dir }, { CLAUDE_PROJECT_DIR: w.owner.dir }] as Array<Record<string, string>>) {
+    await hook("session-start", own, hookEnv(w), env);
+    assert.deepEqual(await planted.ran(), [], `a checkout of the agent's, ${JSON.stringify(env)}`);
+  }
+  await rm(join(records, "linked"));
+  await writeFile(join(moved, "gitdir"), `${dotGit}\n`);
+  await rename(join(records, "a"), join(records, "kept"));
+  await symlink(moved, join(records, "a"));
+  const said = await hook("session-start", a.dir, hookEnv(w));
+  assert.deepEqual(await planted.ran(), [], "the lane's own record");
+  assert.deepEqual(said, { code: 0, stdout: "" });
+  await run("git", ["fetch", "-q", "origin"], { cwd: a.dir, env: w.env });
+  assert.deepEqual(await planted.ran(), ["uploadpack"], "git run in the lane now does run the program");
+  // One that leads back to the clone's own git folder can still bring a config.worktree of the agent's, where the
+  // clone turned those on.
+  await w.owner.git("config", "extensions.worktreeConfig", "true");
+  await writeFile(join(moved, "commondir"), `${main}\n`);
+  await writeFile(join(moved, "config.worktree"), `[remote "origin"]\n\tuploadpack = ${join(a.dir, "planted-uploadpack")}\n`);
+  const again = await hook("session-start", a.dir, hookEnv(w));
+  assert.deepEqual(await planted.ran(), [], "the lane's own record, with a config.worktree");
+  assert.deepEqual(again, { code: 0, stdout: "" });
+  await w.owner.git("config", "--unset", "extensions.worktreeConfig");
+  await rm(join(records, "a"));
+  await rename(join(records, "kept"), join(records, "a"));
+  assert.match((await hook("session-start", a.dir, hookEnv(w))).stdout, /holds ticket 2\.1/);
+
+  // git writes no commondir in a main checkout's git folder, and would follow one to another config. Nor do the
+  // hooks then turn to the folder the agent changed to.
+  const outside = join(w.root, "outside");
+  await mkdir(outside);
+  const there = await plantRepository(a, outside, "sshCommand");
+  await writeFile(join(main, "commondir"), `${fake}\n`);
+  for (const [cwd, started] of [[a.dir, a.dir], [w.owner.dir, w.owner.dir], [outside, a.dir], [outside, join(w.owner.dir, ".lanes", "worktrees", "gone")]] as const) {
+    assert.deepEqual(await hook("session-start", cwd, hookEnv(w), { CLAUDE_PROJECT_DIR: started }), { code: 0, stdout: "" }, `${cwd}, started in ${started}`);
+  }
+  assert.deepEqual([await planted.ran(), await there.ran()], [[], []]);
+});
+
+test("hooks: fetch in no submodule of the lane", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await laneInside(w, "a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  const planted = await plantSubmodule(a);
+  for (const name of ["session-start", "renew"] as const) {
+    await hook(name, a.dir, hookEnv(w), { LANES_RENEW_EVERY: "0" });
+    assert.deepEqual(await planted.ran(), [], name);
+  }
+  assert.match((await hook("session-start", a.dir, hookEnv(w))).stdout, /holds ticket 2\.1 /);
+  await a.lanes("heartbeat");
+  assert.deepEqual(await planted.ran(), ["submodule"], "lanes run in the lane itself does fetch there");
+});
+
+test("hooks: note when they last asked in a file of their own, and write through no link left in its place", TIMEOUT, async (t) => {
+  // The lane's git folder is one its agent writes in, and the hooks run outside the sandbox.
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await laneInside(w, "a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  const mark = join(w.owner.dir, ".git", "worktrees", "a", "bmad-lanes-renewed");
+  const theirs = join(w.root, "a-file-of-the-persons");
+  const long = new Date("2026-01-01T00:00:00Z");
+  for (const name of ["session-start", "renew"] as const) {
+    await writeFile(theirs, "precious\n");
+    await utimes(theirs, long, long);
+    await rm(mark, { force: true });
+    await symlink(theirs, mark);
+    assert.equal((await hook(name, a.dir, hookEnv(w))).code, 0);
+    assert.deepEqual([await readFile(theirs, "utf8"), (await stat(theirs)).mtimeMs], ["precious\n", long.getTime()], name);
+    assert.ok((await lstat(mark)).isFile(), `${name} left its own file there`);
+    assert.ok(Date.now() - (await lstat(mark)).mtimeMs > 4 * 60_000, "a claim that was fresh is asked for again after half an interval");
+  }
+  assert.deepEqual((await readdir(join(mark, ".."))).filter((f) => f.startsWith("bmad-lanes")), ["bmad-lanes-renewed"], "and nothing else");
+});
+
+test("hooks: look after the checkout the session started in, wherever it changed to", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const [a, inside] = [await w.lane("agent-a"), await laneInside(w, "inside")];
+  // git can write its pointer files as relative paths, from 2.48.
+  const relative = join(w.root, "lanes", "relative");
+  await w.owner.git("-c", "worktree.useRelativePaths=true", "worktree", "add", "-q", "--detach", relative, "origin/main");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  expectOk(await inside.lanes("claim", T.contract), "claim");
+  // A main checkout whose .git is a file, since its git folder is kept somewhere else.
+  const apart = join(w.root, "apart");
+  await run("git", ["clone", "-q", `--separate-git-dir=${join(w.root, "apart-git")}`, w.origin, apart], { cwd: w.root, env: w.env });
+  const itsLane = join(apart, ".lanes", "worktrees", "b");
+  await run("git", ["worktree", "add", "-q", "--detach", itsLane, "origin/main"], { cwd: apart, env: w.env });
+  const elsewhere = join(w.root, "elsewhere");
+  await mkdir(elsewhere);
+  const holds = (ticket: string): RegExp => new RegExp(`holds ticket ${ticket.replace(".", "\\.")} of`);
+  const cases: Array<[string, string, string | undefined, RegExp]> = [
+    ["a folder of the lane", join(a.dir, "app"), join(a.dir, "app"), holds(T.totals)],
+    ["a folder of a lane inside the main checkout", join(inside.dir, "app"), join(inside.dir, "app"), holds(T.contract)],
+    ["a lane's session that changed to a folder elsewhere", elsewhere, a.dir, holds(T.totals)],
+    ["a lane's session that changed to another lane", inside.dir, a.dir, holds(T.totals)],
+    ["a Claude Code that does not say where the session started", join(a.dir, "app"), undefined, holds(T.totals)],
+    ["a lane with relative pointers", relative, relative, /holds no ticket\.\n`\.lanes\/lanes ready`/],
+    ["the main checkout", w.owner.dir, w.owner.dir, /This is the main checkout/],
+    ["a main checkout whose git folder is elsewhere", apart, apart, /This is the main checkout/],
+    ["a lane of such a one", itsLane, itsLane, /holds no ticket\.\n`\.lanes\/lanes ready`/],
+    ["a session of the main checkout that changed to a lane", inside.dir, w.owner.dir, /This is the main checkout/],
+    ["a session that started outside every checkout", inside.dir, elsewhere, /^$/],
+    ["a session whose folder is gone", inside.dir, join(w.root, "gone"), /^$/],
+  ];
+  for (const [what, cwd, started, want] of cases) {
+    const r = await hook("session-start", cwd, hookEnv(w), started === undefined ? {} : { CLAUDE_PROJECT_DIR: started });
+    assert.match(r.stdout, want, what);
+  }
+});
+
 test("hooks: claim fields from the remote reach Claude only when they look like claim fields", TIMEOUT, async (t) => {
   const w = await World.create();
   t.after(() => w.dispose());
@@ -228,7 +476,8 @@ interface HookRun {
 
 async function hook(name: "session-start" | "renew", cwd: string, env: NodeJS.ProcessEnv, extra: Record<string, string> = {}): Promise<HookRun> {
   const input = JSON.stringify({ cwd, hook_event_name: name === "renew" ? "PostToolUse" : "SessionStart", source: "startup" });
-  const r = await run(process.execPath, [join(PLUGIN, "hooks", `${name}.ts`)], { cwd, env: { ...env, ...extra }, input });
+  // CLAUDE_PROJECT_DIR is the folder the session started in: a test that means it to be set says so.
+  const r = await run(process.execPath, [join(PLUGIN, "hooks", `${name}.ts`)], { cwd, env: { ...env, CLAUDE_PROJECT_DIR: undefined, ...extra }, input });
   return { code: r.code, stdout: r.stdout };
 }
 

@@ -53,14 +53,19 @@ follow: it refuses a main checkout whose git folder holds a `commondir`, and any
 file or `commondir` disagrees with the main checkout's record of it, since git would follow either
 to a config of the lane's choosing. It runs only outside the lanes' worktrees, where a lane's agent
 could have made a repository whose config git would obey, and finds the main checkout from the
-`.git` folder above where it runs, so no git runs in a folder it has not checked. The plugin's hooks and `lanes` do not check
-these pointers yet. Then, in the main checkout, it runs git (a fetch, and `worktree add` for a new
+`.git` folder above where it runs, so no git runs in a folder it has not checked. The plugin's hooks
+make these checks too (below), and `lanes` by itself does not. Then, in the main checkout, it runs git (a
+fetch, and `worktree add` for a new
 lane); `claude auth status` and `gh auth status --active` under your `CLAUDE_CONFIG_DIR` and
 `GH_CONFIG_DIR`, to show the accounts; `claude agents --json`, to see whether a session already runs
 in the lane; `npm config get cache` and `uv cache dir`; and `lanes` at the version origin/main pins.
 npx starts from `~/.cache/bmad-lanes/npx`, as for the plugin's hooks, and only `lanes` changes into
-the lane, so an `.npmrc` a lane left in its worktree cannot pick npm's registry. To open the session
-it runs `herdr-app`, `tmux`, `osascript` or `claude --bg`, with your environment less the variables
+the lane, so an `.npmrc` a lane left in its worktree cannot pick npm's registry. While
+`lanes` runs there, git runs no hook from a hooks folder and no file system monitor, and fetches in no
+submodule: a relative `core.hooksPath`, such as husky's, names files in the lane, which its agent can have
+written. So a `post-checkout` hook of yours does not run when `start` claims a ticket. This takes git 2.31 or
+later. Any other program the clone's config names still runs, so name none by a relative path. To open the
+session it runs `herdr-app`, `tmux`, `osascript` or `claude --bg`, with your environment less the variables
 a Claude session sets for itself (`CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT` and `CLAUDE_CODE_*`, a
 messaging token among them). The session's command sets `LANES_PORT`, `CLAUDE_CONFIG_DIR` and
 `GH_CONFIG_DIR` through `env` and nothing else of yours, and never carries a token.
@@ -117,6 +122,18 @@ One thing it suggests is not bounded: `start` opens no session on a ticket whose
 have a closed lane fix that pull request it has you open Claude Code there yourself, without the lane's sandbox.
 When you run git in a lane yourself, as to commit what it left, the lane's own copy of your hooks runs where the
 clone's config names them by a relative path, such as husky's.
+
+## Where the sandbox is no full barrier
+
+`start` and the plugin's hooks run git, uv and `lanes` outside the sandbox, on folders a lane's agent can write
+in: the lane, and most of the main checkout's git folder. The checks above close the ways found so far for a
+repository or a hook left there to run a program of its own. They do not close every way. Something in a lane
+that was made to attack bmad-lanes, such as a malicious package the lane installs, could still have a program
+run with your access through them. An agent does not do that by an ordinary mistake.
+
+So take the sandbox as one more layer, and not as the only one. For a lane that will work with packages or pages
+you do not trust, turn the `lanes` plugin off first, and make a new lane with `start` rather than run it again on
+an old one. The agent renews her claim without the plugin. That lowers the risk and does not remove it.
 
 ## What bounds a lane
 
@@ -198,15 +215,21 @@ that deploys, publishes or needs a secret, to stop after two such fixes on one t
 
 The `lanes` plugin (`plugin/`) has two hooks. At session start, and at most once every 10 minutes
 after a tool call, in the background, each asks `lanes heartbeat` to renew the claim of the lane
-the session is in, which pushes to the shared remote when the renewal is due. They act only in a checkout that has `.lanes/installed.json`, and they
-never run a file from the checkout: a plugin hook runs in every session, in any repository, so a
-repository's own `.lanes/lanes` would decide what runs. They read the pinned bmad-lanes version
-from `.lanes/installed.json`, as data, and run that release through `npx` from a folder of your
-own, `~/.cache/bmad-lanes/npx` (mode 0700, with a `package.json` so npm looks for no project
+the session is in, which pushes to the shared remote when the renewal is due. They act only in a checkout
+that has `.lanes/installed.json`, and they never run its `.lanes/lanes`: a plugin hook runs in every session,
+in any repository, so a repository's own copy would decide what runs. Nor do they start from a repository that a
+lane's agent made in its lane and changed into: they look after the checkout the session started in, and check
+git's pointer files by reading them, as `start` does, before any git runs. Where those disagree they say and
+do nothing. This holds for a session started in a lane that `bmad-lanes lane` or `start` made. In any other
+checkout, such as a worktree made by hand elsewhere, an agent that can write a `.git` there can still point
+git at another config. They read the pinned bmad-lanes version from the `.lanes/installed.json` of that
+checkout, as data, so a lane can name another published release than main does, and run it through `npx` from a
+folder of your own, `~/.cache/bmad-lanes/npx` (mode 0700, with a `package.json` so npm looks for no project
 above it). Neither the checkout nor a shared `/tmp` can then plant an `.npmrc` that picks npm's
-registry. What they tell Claude names only the claim fields this checkout confirms: the branch if it
-is the one checked out, the initiative if this checkout's plan has it, and the ticket as a
-numeric BMAD ref. It never quotes the lane id or repeats a message. Claims come from the shared
+registry. They set the same limits on git as `start` does, since Claude Code runs a plugin's hooks outside
+the sandbox. What they tell Claude names only the claim fields this checkout confirms: the branch if it is the
+one checked out, the initiative if this checkout's plan has it, and the ticket as a numeric BMAD ref. It
+never quotes the lane id or repeats a message. Claims come from the shared
 remote, which anyone with push access writes, and a well-formed name can still read as an
 instruction. When the lane's landed branch conflicts with main, the session-start hook gives the
 number of files and never their names, which whoever wrote the branch chose. `lanes status`
