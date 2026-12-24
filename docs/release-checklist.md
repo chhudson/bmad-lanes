@@ -340,6 +340,22 @@ owner's to do; agents prepare and report.
     or warnings. On BMAD 7.2.1, over an install of 1.5.2, `update` refused and changed no file. Its
     GitHub release, "bmad-lanes 1.6.0", has been marked Latest since 17:01 UTC.
 
+    Done for 1.7.0 on 2026-12-24 (UTC), carrying ADR 0013's epic, `epic-lanes-ask-less` (#159): the
+    high-risk review inside the build (#165), `close` (#166), `watch` (#169) and `next` (#170), and #171,
+    which closes several ways past a lane's sandbox through `start` and the plugin's hooks. An
+    independent review of #171 found more, all older than it. The owner chose to release with what was
+    closed and to do the rest in a later release; `SECURITY.md`, "Where the sandbox is no full barrier",
+    says so. #172 held the version; its squash merge, 440d92f, at 02:38 UTC, is the release commit, and
+    its tree is that of the head CI tested. The owner had an agent merge #170 to #172, each once its
+    checks had passed, and push the tags. Step 7 changed nothing. On that tree the suite ran 290 tests,
+    288 passing, none failing, 2 todo; the typecheck passed, and so did CI's push run on main (run
+    51493246025) on its first attempt. `bmad-lanes--v1.7.0` and `lanes--v1.7.0` are annotated tags on
+    440d92f, made at 02:48 UTC. The owner ran the publish. 1.7.0 was published at 02:55:42 UTC, with
+    `gitHead` 440d92f and 67 files, as `latest`; its shasum is that of a build from 440d92f. Run from
+    npm, `bmad-lanes --version` printed 1.7.0, `lanes capabilities` listed contract 1's ten verbs, and
+    `lanes --help` exited 0. Its GitHub release, "bmad-lanes 1.7.0", has been marked Latest since 02:56
+    UTC.
+
 ## After the first release
 
 11. Release v0.5.2 on the `v0` branch (ADR 0004). Its release commit is prepared on the local branch
