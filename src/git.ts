@@ -39,21 +39,25 @@ export class Git {
 }
 
 /**
- * `env` under which no git runs a hook or a file system monitor, for a program that runs git in a lane from
- * outside the lane's sandbox. Where the clone's config names either by a relative path, as husky names hooks,
- * git looks for it in the lane, whose agent can have written it. These pairs come after the caller's own, so
- * the last word is theirs, and they outrank every config file (git-config(1); git 2.31 or later). The plugin
- * has the same in `plugin/hooks/lib.ts`, since it installs without this package.
+ * `env` under which git runs no hook from a hooks folder and no file system monitor, and fetches in no submodule,
+ * for a program that runs git in a lane from outside the lane's sandbox. Where the clone's config names either
+ * of the first two by a relative path, as husky names hooks, git looks for it in the lane, whose agent can have
+ * written it; and a submodule there can have a config of the agent's. It does not turn off every program git
+ * could run. These pairs come after the caller's own and outrank every config file, though not a `git -c` around
+ * this process (git-config(1); git 2.31 or later). The plugin has the same in `plugin/hooks/lib.ts`, since it
+ * installs without this package.
  */
 export function runningNothingOfTheLane(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const own = env["GIT_CONFIG_COUNT"] ?? "";
   const n = /^\d+$/.test(own) ? Number(own) : 0;
   return {
     ...env,
-    GIT_CONFIG_COUNT: String(n + 2),
+    GIT_CONFIG_COUNT: String(n + 3),
     [`GIT_CONFIG_KEY_${n}`]: "core.hooksPath",
     [`GIT_CONFIG_VALUE_${n}`]: "/dev/null",
     [`GIT_CONFIG_KEY_${n + 1}`]: "core.fsmonitor",
     [`GIT_CONFIG_VALUE_${n + 1}`]: "false",
+    [`GIT_CONFIG_KEY_${n + 2}`]: "fetch.recurseSubmodules",
+    [`GIT_CONFIG_VALUE_${n + 2}`]: "false",
   };
 }

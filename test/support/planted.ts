@@ -63,3 +63,25 @@ export async function plantRepository(lane: Checkout, dir: string, how: "uploadp
   await git("config", how === "uploadpack" ? "remote.origin.uploadpack" : "core.sshCommand", program);
   return ranIn(log);
 }
+
+/**
+ * A submodule a lane's agent could add to `lane`, staged and never committed, whose git folder is in the lane and
+ * names a program for git to run when a fetch in the lane goes on into its submodules.
+ */
+export async function plantSubmodule(lane: Checkout): Promise<Planted> {
+  const { world } = lane;
+  const program = join(lane.dir, "planted-in-submodule");
+  const log = join(world.root, `planted-ran-${lane.name}-submodule`);
+  await writeFile(program, `#!/bin/sh\necho submodule >> '${log}'\nexit 1\n`);
+  await chmod(program, 0o755);
+  const sub = join(lane.dir, "sub");
+  const git = (...args: string[]): Promise<string> => check("git", args, { cwd: sub, env: world.env });
+  await mkdir(sub);
+  await git("init", "-q", `--separate-git-dir=${join(lane.dir, "sub-git")}`);
+  await git("-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-q", "--allow-empty", "-m", "x");
+  await git("remote", "add", "origin", world.origin);
+  await git("config", "remote.origin.uploadpack", program);
+  await lane.write(".gitmodules", `[submodule "sub"]\n\tpath = sub\n\turl = ${world.origin}\n\tfetchRecurseSubmodules = true\n`);
+  await lane.git("-c", "advice.addEmbeddedRepo=false", "add", "-f", "sub", ".gitmodules");
+  return ranIn(log);
+}

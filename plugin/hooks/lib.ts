@@ -3,13 +3,13 @@
  * project's own `lanes` command. A hook must never get in a session's way, so every failure here
  * ends in "nothing to say", never in an error.
  *
- * A hook never runs a file from the checkout. A plugin hook runs in every session, in any
+ * A hook never runs the checkout's own `.lanes/lanes`. A plugin hook runs in every session, in any
  * repository, so a repository carrying its own `.lanes/lanes` would choose what runs. The hook reads
  * the pinned version from `.lanes/installed.json`, as data, and runs that release of bmad-lanes
  * through npx from a folder of the user's own (`~/.cache/bmad-lanes/npx`, mode 0700, holding a
  * package.json so npm looks for no project above it), where no planted `.npmrc` can pick npm's
  * registry; then it changes into the worktree. Which worktree, it finds without git (`lanesWorktree`),
- * so that git obeys no config but the clone's. Not the temp folder: on Linux that is a shared
+ * so that git does not start from a repository made in the lane. Not the temp folder: on Linux that is a shared
  * `/tmp` any account can write to.
  *
  * Whatever a claim says came from the shared remote, which anyone with push access writes, and a
@@ -51,21 +51,25 @@ interface Ran {
 }
 
 /**
- * The environment without git's hooks and file system monitor. Claude Code runs these hooks outside the
- * sandbox, and where the clone's config names either by a relative path, as husky names hooks, git looks for
- * it in the lane, whose agent can have written it. These pairs come after the caller's own, so the last word
- * is theirs, and they outrank every config file (git-config(1); git 2.31 or later). `src/git.ts` has the same.
+ * The environment, with git running no hook from a hooks folder and no file system monitor, and fetching in no
+ * submodule. Claude Code runs these hooks outside the sandbox. Where the clone's config names either of the
+ * first two by a relative path, as husky names hooks, git looks for it in the lane, whose agent can have written
+ * it; and a submodule there can have a config of the agent's. It does not turn off every program git could run.
+ * These pairs come after the caller's own and outrank every config file, though not a `git -c` around this
+ * process (git-config(1); git 2.31 or later). `src/git.ts` has the same.
  */
 function runningNothingOfTheLane(): NodeJS.ProcessEnv {
   const own = process.env["GIT_CONFIG_COUNT"] ?? "";
   const n = /^\d+$/.test(own) ? Number(own) : 0;
   return {
     ...process.env,
-    GIT_CONFIG_COUNT: String(n + 2),
+    GIT_CONFIG_COUNT: String(n + 3),
     [`GIT_CONFIG_KEY_${n}`]: "core.hooksPath",
     [`GIT_CONFIG_VALUE_${n}`]: "/dev/null",
     [`GIT_CONFIG_KEY_${n + 1}`]: "core.fsmonitor",
     [`GIT_CONFIG_VALUE_${n + 1}`]: "false",
+    [`GIT_CONFIG_KEY_${n + 2}`]: "fetch.recurseSubmodules",
+    [`GIT_CONFIG_VALUE_${n + 2}`]: "false",
   };
 }
 
@@ -114,6 +118,11 @@ function pointsTo(file: string, prefix = ""): string | null {
   return real(isAbsolute(path) ? path : `${dirname(file)}/${path}`);
 }
 
+/** The git folder a checkout's `.git` is, or leads to where it is a file; null for neither. */
+function gitFolder(dotGit: string): string | null {
+  return statSync(dotGit, { throwIfNoEntry: false })?.isDirectory() ? real(dotGit) : pointsTo(dotGit, "gitdir: ");
+}
+
 /**
  * The record that `main`, a main checkout's git folder, keeps of the worktree at `top`, or null unless git's
  * pointer files lead from each to the other. A symlink in place of the record, or of the worktree's `.git`
@@ -140,7 +149,7 @@ function checkoutAround(dir: string): Worktree | undefined {
   const at = `${from}/`.indexOf(LANES);
   if (at >= 0) {
     const name = from.slice(at + LANES.length).split("/")[0];
-    const main = real(`${from.slice(0, at)}/.git`);
+    const main = gitFolder(`${from.slice(0, at)}/.git`);
     if (!name || main === null) return undefined;
     const top = from.slice(0, at) + LANES + name;
     const gitDir = recordOf(top, main);
@@ -152,7 +161,7 @@ function checkoutAround(dir: string): Worktree | undefined {
     top = dirname(top);
   }
   const dotGit = join(top, ".git");
-  const own = statSync(dotGit).isDirectory() ? real(dotGit) : pointsTo(dotGit, "gitdir: ");
+  const own = gitFolder(dotGit);
   if (own === null) return undefined;
   if (!existsSync(join(own, "commondir"))) return { top, gitDir: own, linked: false };
   const main = pointsTo(join(own, "commondir"));

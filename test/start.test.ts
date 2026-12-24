@@ -16,7 +16,7 @@ import { VERSION } from "../src/package-info.ts";
 import { BRANCH, T } from "./support/fixture.ts";
 import { expectOk, explain } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
-import { plantPrograms } from "./support/planted.ts";
+import { plantPrograms, plantSubmodule } from "./support/planted.ts";
 import { check, run, type RunResult } from "./support/proc.ts";
 import { lanesFolder, lanesVerb, Stubs, type ClaudeSession, type HerdrSpace, type StubCall } from "./support/stubs.ts";
 import { Checkout, World } from "./support/world.ts";
@@ -1050,6 +1050,18 @@ test("start: git runs no hook and no file system monitor that the lane carries, 
   for (const c of calls) assert.deepEqual([c.env["GIT_CONFIG_KEY_0"], c.env["GIT_CONFIG_VALUE_0"]], ["core.abbrev", "12"]);
   // The session works in the sandbox, where the project's hooks run as they always did.
   for (const c of x.s.calls("tmux")) assert.equal(c.env["GIT_CONFIG_COUNT"], "2", "what opens the session gets the caller's settings and no more");
+});
+
+test("start: fetches in no submodule of the lane", TIMEOUT, async (t) => {
+  const x = await setup(t);
+  assert.equal((await start(x, ["a", T.totals])).code, 0);
+  const lane = new Checkout(x.w, "a", worktree(x, "a"));
+  const planted = await plantSubmodule(lane);
+  const r = await start(x, ["a", T.totals, "--terminal", "herdr"]);
+  assert.deepEqual(await planted.ran(), []);
+  assert.match(said(r), /uncommitted changes/, "a lane with something staged is not opened");
+  await lane.lanes("heartbeat");
+  assert.deepEqual(await planted.ran(), ["submodule"], "lanes run in the lane itself does fetch there");
 });
 
 test("start: refuses a project whose origin/main pins a bmad-lanes older than 1.6.0", TIMEOUT, async (t) => {

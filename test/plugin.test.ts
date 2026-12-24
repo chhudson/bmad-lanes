@@ -14,7 +14,7 @@ import { VERBS } from "../src/contract.ts";
 import { BRANCH, T } from "./support/fixture.ts";
 import { expectOk, lanesCommand } from "./support/lanes.ts";
 import { REPO_ROOT } from "./support/paths.ts";
-import { plantPrograms, plantRepository } from "./support/planted.ts";
+import { plantPrograms, plantRepository, plantSubmodule } from "./support/planted.ts";
 import { run } from "./support/proc.ts";
 import { sleep } from "./support/proc.ts";
 import { Checkout, World } from "./support/world.ts";
@@ -354,6 +354,21 @@ test("hooks: say and run nothing where git's pointer files do not lead to the cl
   assert.deepEqual([await planted.ran(), await there.ran()], [[], []]);
 });
 
+test("hooks: fetch in no submodule of the lane", TIMEOUT, async (t) => {
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await laneInside(w, "a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  const planted = await plantSubmodule(a);
+  for (const name of ["session-start", "renew"] as const) {
+    await hook(name, a.dir, hookEnv(w), { LANES_RENEW_EVERY: "0" });
+    assert.deepEqual(await planted.ran(), [], name);
+  }
+  assert.match((await hook("session-start", a.dir, hookEnv(w))).stdout, /holds ticket 2\.1 /);
+  await a.lanes("heartbeat");
+  assert.deepEqual(await planted.ran(), ["submodule"], "lanes run in the lane itself does fetch there");
+});
+
 test("hooks: note when they last asked in a file of their own, and write through no link left in its place", TIMEOUT, async (t) => {
   // The lane's git folder is one its agent writes in, and the hooks run outside the sandbox.
   const w = await World.create();
@@ -385,6 +400,11 @@ test("hooks: look after the checkout the session started in, wherever it changed
   await w.owner.git("-c", "worktree.useRelativePaths=true", "worktree", "add", "-q", "--detach", relative, "origin/main");
   expectOk(await a.lanes("claim", T.totals), "claim");
   expectOk(await inside.lanes("claim", T.contract), "claim");
+  // A main checkout whose .git is a file, since its git folder is kept somewhere else.
+  const apart = join(w.root, "apart");
+  await run("git", ["clone", "-q", `--separate-git-dir=${join(w.root, "apart-git")}`, w.origin, apart], { cwd: w.root, env: w.env });
+  const itsLane = join(apart, ".lanes", "worktrees", "b");
+  await run("git", ["worktree", "add", "-q", "--detach", itsLane, "origin/main"], { cwd: apart, env: w.env });
   const elsewhere = join(w.root, "elsewhere");
   await mkdir(elsewhere);
   const holds = (ticket: string): RegExp => new RegExp(`holds ticket ${ticket.replace(".", "\\.")} of`);
@@ -396,6 +416,8 @@ test("hooks: look after the checkout the session started in, wherever it changed
     ["a Claude Code that does not say where the session started", join(a.dir, "app"), undefined, holds(T.totals)],
     ["a lane with relative pointers", relative, relative, /holds no ticket\.\n`\.lanes\/lanes ready`/],
     ["the main checkout", w.owner.dir, w.owner.dir, /This is the main checkout/],
+    ["a main checkout whose git folder is elsewhere", apart, apart, /This is the main checkout/],
+    ["a lane of such a one", itsLane, itsLane, /holds no ticket\.\n`\.lanes\/lanes ready`/],
     ["a session of the main checkout that changed to a lane", inside.dir, w.owner.dir, /This is the main checkout/],
     ["a session that started outside every checkout", inside.dir, elsewhere, /^$/],
     ["a session whose folder is gone", inside.dir, join(w.root, "gone"), /^$/],
