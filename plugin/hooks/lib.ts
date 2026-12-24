@@ -22,8 +22,9 @@
  */
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { mkdir, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, open, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
@@ -319,9 +320,16 @@ export function renewEveryMs(): number {
  */
 export async function markAsked(wt: Worktree, reply: LanesReply): Promise<void> {
   const mark = renewedMark(wt);
-  await writeFile(mark, new Date().toISOString());
-  if (reply.json?.["renewed"] === false) {
-    const earlier = new Date(Date.now() - renewEveryMs() / 2);
-    await utimes(mark, earlier, earlier);
+  const at = new Date(reply.json?.["renewed"] === false ? Date.now() - renewEveryMs() / 2 : Date.now());
+  // A new file, renamed into place: a lane's agent writes in this folder too, and could leave a link to a file
+  // of the person's, which writing to the mark itself would overwrite.
+  const next = `${mark}.${randomUUID()}`;
+  const file = await open(next, "wx");
+  try {
+    await file.writeFile(new Date().toISOString());
+    await file.utimes(at, at);
+  } finally {
+    await file.close();
   }
+  await rename(next, mark);
 }

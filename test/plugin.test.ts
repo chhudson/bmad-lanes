@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -352,6 +352,28 @@ test("hooks: say and run nothing where git's pointer files do not lead to the cl
     assert.deepEqual(await hook("session-start", cwd, hookEnv(w), { CLAUDE_PROJECT_DIR: started }), { code: 0, stdout: "" }, `${cwd}, started in ${started}`);
   }
   assert.deepEqual([await planted.ran(), await there.ran()], [[], []]);
+});
+
+test("hooks: note when they last asked in a file of their own, and write through no link left in its place", TIMEOUT, async (t) => {
+  // The lane's git folder is one its agent writes in, and the hooks run outside the sandbox.
+  const w = await World.create();
+  t.after(() => w.dispose());
+  const a = await laneInside(w, "a");
+  expectOk(await a.lanes("claim", T.totals), "claim");
+  const mark = join(w.owner.dir, ".git", "worktrees", "a", "bmad-lanes-renewed");
+  const theirs = join(w.root, "a-file-of-the-persons");
+  const long = new Date("2026-01-01T00:00:00Z");
+  for (const name of ["session-start", "renew"] as const) {
+    await writeFile(theirs, "precious\n");
+    await utimes(theirs, long, long);
+    await rm(mark, { force: true });
+    await symlink(theirs, mark);
+    assert.equal((await hook(name, a.dir, hookEnv(w))).code, 0);
+    assert.deepEqual([await readFile(theirs, "utf8"), (await stat(theirs)).mtimeMs], ["precious\n", long.getTime()], name);
+    assert.ok((await lstat(mark)).isFile(), `${name} left its own file there`);
+    assert.ok(Date.now() - (await lstat(mark)).mtimeMs > 4 * 60_000, "a claim that was fresh is asked for again after half an interval");
+  }
+  assert.deepEqual((await readdir(join(mark, ".."))).filter((f) => f.startsWith("bmad-lanes")), ["bmad-lanes-renewed"], "and nothing else");
 });
 
 test("hooks: look after the checkout the session started in, wherever it changed to", TIMEOUT, async (t) => {
