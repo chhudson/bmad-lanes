@@ -34,10 +34,13 @@
     "prepack": "npm run build",
     "pretest": "node test/support/prepare.ts",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src plugin test"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "typescript": "7.0.2",
     "yaml": "2.9.1"
   }

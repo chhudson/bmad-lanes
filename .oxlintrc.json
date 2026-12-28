@@ -1,0 +1,29 @@
+{
+  // What `tsc` cannot see: promises nobody awaits, switches that miss a case, `any` spreading.
+  // `npm run lint` runs these in CI. Every rule is an error, and the code has no exceptions: a rule
+  // joins this list once the code passes it. `tsc` does the type checking, so `typeCheck` stays off.
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import"],
+  "options": { "typeAware": true },
+  "categories": { "correctness": "off" },
+  "rules": {
+    "typescript/no-floating-promises": [
+      "error",
+      // node:test tracks the promise `test()` returns, so nothing has to await it.
+      { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "it", "describe", "suite"] }] }
+    ],
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "import/no-cycle": "error"
+  },
+  // BMAD's files, bmad-lanes' own output, and what the installer copies into projects.
+  "ignorePatterns": [".claude", ".lanes", "_bmad", "_bmad-output", "assets"]
+}

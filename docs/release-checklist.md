@@ -60,7 +60,7 @@ owner's to do; agents prepare and report.
    `.github/workflows/`, so it does not see this file. For each action, compare the pinned SHA
    with the newest tag (`git ls-remote https://github.com/<owner>/<action> 'refs/tags/v*'`),
    and keep the version comment beside the SHA.
-8. Run `npm test` and `npm run typecheck`.
+8. Run `npm test`, `npm run typecheck` and `npm run lint`.
 9. Set the version in `package.json`, `plugin/.claude-plugin/plugin.json` and the plugin's entry
    in `.claude-plugin/marketplace.json`; a test fails when they differ. For the first release,
    also remove `"private": true`.
