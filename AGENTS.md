@@ -33,6 +33,10 @@ tag, by hand, and then comes to main.
 A fix too small to plan can go from its issue straight to a pull request, with no ticket and no
 lane. The owner says which.
 
+Good enough, then stop. An epic starts with its finish line: 3 to 5 steps the owner can follow, each
+"I do this, I see that". When those steps pass, the epic is done. Anything found along the way goes to
+a GitHub issue, not into the epic. Agents don't propose the next piece of work unless the owner asks.
+
 The repository is public, and so is everything in `_bmad-output/`. Name no client, private project
 or person in a plan; describe what was seen without saying where.
 

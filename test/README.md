@@ -8,9 +8,10 @@ pass unchanged.
 ```bash
 npm test             # builds the BMAD test project on first run, then runs everything
 npm run typecheck
+npm run lint
 ```
 
-CI runs both on every pull request into main and every push to main, on Node 22
+CI runs all three on every pull request into main and every push to main, on Node 22
 (`.github/workflows/test.yml`). Main's branch protection requires the check that job reports,
 `test`.
 

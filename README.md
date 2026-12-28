@@ -587,6 +587,7 @@ cd bmad-lanes
 npm ci
 npm test            # the first run installs BMAD 7.3.0, which needs the network
 npm run typecheck
+npm run lint
 ```
 
 The tests need git 2.41 or later, uv and Node 22.18 or later. They build their projects in temporary folders,

@@ -1,5 +1,5 @@
-# This repository's own CI: the typecheck and the acceptance suite (test/README.md), on every pull
-# request into main and every push to main. Branch protection on main requires the check this job
+# This repository's own CI: the typecheck, the lint and the acceptance suite (test/README.md), on
+# every pull request into main and every push to main. Branch protection on main requires the check this job
 # reports, "test", so keep the job's id and give it no other name.
 #
 # Security: it runs on `pull_request`, never `pull_request_target`, with a read-only token, and
@@ -37,4 +37,5 @@ jobs:
           enable-cache: false
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
