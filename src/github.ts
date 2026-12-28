@@ -218,7 +218,7 @@ export async function findOpenPull(gh: GitHub, branch: string): Promise<PullRequ
   const q = new URLSearchParams({ state: "open", head: `${gh.owner}:${branch}`, per_page: "100" });
   const data = await call(gh, "GET", `${gh.api}/repos/${gh.owner}/${gh.repo}/pulls?${q}`);
   if (!Array.isArray(data)) throw new Failed("error", "GitHub's pull request list was not a list");
-  const first = data[0];
+  const first: unknown = data[0];
   return first === undefined ? undefined : pull(first);
 }
 

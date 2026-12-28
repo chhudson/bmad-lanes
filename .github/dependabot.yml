@@ -1,8 +1,22 @@
 # Keeps the SHA-pinned actions in .github/workflows current: one PR per outdated action, with
 # the SHA and its version comment bumped together.
+# Keeps the npm packages this repository develops with current: one PR a week for all of them.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # The types stay at the oldest Node major `engines` allows, so that the typecheck refuses an
+      # API that Node lacks.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
